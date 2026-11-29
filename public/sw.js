@@ -1,4 +1,4 @@
-const CACHE_NAME = "sambar-spicy-pwa-v1";
+const CACHE_NAME = "sambar-spicy-pwa-v2";
 const PRECACHE_ASSETS = [
   "/",
   "/billing",

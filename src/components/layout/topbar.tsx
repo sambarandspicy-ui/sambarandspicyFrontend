@@ -32,9 +32,7 @@ export function Topbar({
   const store = useStoreSettings();
   const [syncOpen, setSyncOpen] = useState(false);
   const { pendingCount, failedCount, isSyncing } = useBillingSync();
-  const { notifications, markRead } = useNotifications(
-    user?.role === "ADMIN" || user?.role === "READ_ONLY",
-  );
+  const { notifications, markRead } = useNotifications(Boolean(user));
   const open = notifications.data?.filter((n) => n.status === "OPEN") ?? [];
   const unread = open.filter((n) => !n.read_at).length;
 
@@ -120,7 +118,7 @@ export function Topbar({
             <InstallAppButton />
           </span>
 
-          {user?.role !== "BILLING" && (
+          {user && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -183,7 +181,7 @@ export function Topbar({
                         {n.severity === "CRITICAL" ? "Critical" : "Low stock"}
                       </strong>
                       <span>{n.message}</span>
-                      {user?.role === "ADMIN" && !n.read_at && (
+                      {user?.role !== "READ_ONLY" && !n.read_at && (
                         <Button
                           variant="ghost"
                           size="sm"
@@ -221,7 +219,7 @@ export function Topbar({
         </div>
       </header>
       <SyncQueueDialog open={syncOpen} onOpenChange={setSyncOpen} />
-      {pathname === "/billing" && user?.role !== "BILLING" && <DailySales />}
+      {pathname === "/billing" && <DailySales />}
     </>
   );
 }

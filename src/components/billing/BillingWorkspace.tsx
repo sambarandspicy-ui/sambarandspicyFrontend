@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,7 @@ import { MenuSearchBar } from "./MenuSearchBar";
 import { CategoryStrip } from "./CategoryStrip";
 import { MenuGrid, type SortMode } from "./MenuGrid";
 import { BillingCartPanel } from "./BillingCartPanel";
+import { CategoryJumpMenu } from "./CategoryJumpMenu";
 import { HoldBillDialog } from "./HoldBillDialog";
 import { HeldBillsDrawer } from "./HeldBillsDrawer";
 import { CheckoutDialog } from "./CheckoutDialog";
@@ -113,25 +114,102 @@ export function BillingWorkspace({
     (i) => i.is_available && activeCategories.some((c) => c.id === i.category_id),
   );
 
-  const items = (() => {
+  const dietAndSearchMatches = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return activeItems
-      .filter(
-        (i) =>
-          (category === null || i.category_id === category) &&
-          (dietary === "ALL" || i.dietary_type === dietary) &&
-          (!q || i.name.toLowerCase().includes(q) || i.sku?.toLowerCase().includes(q)),
-      )
-      .sort((a, b) =>
-        sort === "low"
-          ? a.selling_price - b.selling_price
-          : sort === "high"
-            ? b.selling_price - a.selling_price
-            : sort === "name"
-              ? a.name.localeCompare(b.name)
-              : a.sort_order - b.sort_order || a.name.localeCompare(b.name),
-      );
-  })();
+    return activeItems.filter(
+      (i) =>
+        (dietary === "ALL" || i.dietary_type === dietary) &&
+        (!q || i.name.toLowerCase().includes(q) || i.sku?.toLowerCase().includes(q)),
+    );
+  }, [activeItems, search, dietary]);
+
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const item of dietAndSearchMatches) {
+      counts.set(item.category_id, (counts.get(item.category_id) ?? 0) + 1);
+    }
+    return counts;
+  }, [dietAndSearchMatches]);
+
+  const items = useMemo(() => {
+    return (
+      category === null
+        ? dietAndSearchMatches
+        : dietAndSearchMatches.filter((i) => i.category_id === category)
+    ).sort((a, b) =>
+      sort === "low"
+        ? a.selling_price - b.selling_price
+        : sort === "high"
+          ? b.selling_price - a.selling_price
+          : sort === "name"
+            ? a.name.localeCompare(b.name)
+            : a.sort_order - b.sort_order || a.name.localeCompare(b.name),
+    );
+  }, [category, dietAndSearchMatches, sort]);
+
+  const [activeSectionId, setActiveSectionId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (category !== null) {
+      setActiveSectionId(category);
+      return;
+    }
+    if (typeof window === "undefined" || !("IntersectionObserver" in window)) {
+      return;
+    }
+
+    const scrollContainer = document.getElementById("billing-menu-top");
+    const isDesktop = typeof window !== "undefined" && window.innerWidth >= 1024;
+    const root = isDesktop ? scrollContainer : null;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const intersecting = entries.filter((e) => e.isIntersecting);
+        if (intersecting.length > 0) {
+          const topEntry = intersecting.sort(
+            (a, b) => Math.abs(a.boundingClientRect.top) - Math.abs(b.boundingClientRect.top),
+          )[0];
+          const id = Number(topEntry.target.id.replace("billing-cat-", ""));
+          if (!isNaN(id)) {
+            setActiveSectionId(id);
+          }
+        }
+      },
+      {
+        root,
+        rootMargin: "-10% 0px -60% 0px",
+        threshold: 0,
+      },
+    );
+
+    activeCategories.forEach((c) => {
+      const el = document.getElementById(`billing-cat-${c.id}`);
+      if (el) observer.observe(el);
+    });
+
+    return () => observer.disconnect();
+  }, [category, activeCategories, items]);
+
+  function jumpToCategory(catId: number) {
+    const hadFilter = Boolean(search || category !== null);
+    if (search) setSearch("");
+    if (category !== null) setCategory(null);
+
+    const scrollToTarget = () => {
+      const sec = document.getElementById(`billing-cat-${catId}`);
+      if (sec?.scrollIntoView) {
+        sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    };
+
+    if (hadFilter) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(scrollToTarget);
+      });
+    } else {
+      scrollToTarget();
+    }
+  }
 
   const quantities = cart.state.items.reduce<
     Record<number, Record<PortionSize, number>>
@@ -239,79 +317,98 @@ export function BillingWorkspace({
       {notice && <Toast message={notice} onDismiss={() => setNotice("")} />}
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 pb-24 lg:grid lg:grid-cols-[minmax(0,65fr)_minmax(340px,35fr)] lg:pb-0">
-        <div
-          id="billing-menu-top"
-          className="pos-scroll min-w-0 lg:h-full lg:overflow-y-auto lg:pr-1"
-        >
-          <div className="sticky top-14 z-20 -mx-4 border-b border-border bg-background/95 px-4 py-2.5 backdrop-blur-sm sm:top-16 sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-1 lg:px-1">
-            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-              <MenuSearchBar value={search} onChange={setSearch} />
-              <div
-                {...dietaryDragScroll}
-                ref={dietaryStrip}
-                className="mouse-drag-scroll pos-scroll no-scrollbar flex w-full min-w-0 snap-x flex-nowrap gap-1 overflow-x-auto rounded-xl border border-border bg-muted p-1 sm:w-auto sm:max-w-[60%]"
-                role="group"
-                aria-label="Dietary type"
-              >
-                {(
-                  [
-                    { id: "ALL", label: "All" },
-                    { id: "VEG", label: "Veg" },
-                    { id: "NON_VEG", label: "Non-Veg" },
-                    { id: "EGG", label: "Egg" },
-                  ] as const
-                ).map((option) => (
-                  <Button
-                    key={option.id}
-                    variant={dietary === option.id ? "default" : "ghost"}
-                    size="sm"
-                    className="min-h-9 flex-1 shrink-0 snap-start gap-1 px-2.5 text-xs font-semibold sm:min-h-10 sm:flex-none sm:px-3 sm:text-sm"
-                    aria-pressed={dietary === option.id}
-                    onClick={() => setDietary(option.id)}
-                  >
-                    {option.id !== "ALL" && (
-                      <span aria-hidden="true">
-                        <DietaryBadge type={option.id} />
-                      </span>
-                    )}
-                    {option.label}
-                  </Button>
-                ))}
+        <div className="relative min-w-0 lg:h-full lg:overflow-hidden">
+          <div
+            id="billing-menu-top"
+            className="pos-scroll min-w-0 lg:h-full lg:overflow-y-auto lg:pr-1"
+          >
+            <div className="sticky top-14 z-20 -mx-4 border-b border-border bg-background/95 px-4 py-2.5 backdrop-blur-sm sm:top-16 sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-1 lg:px-1">
+              <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+                <MenuSearchBar value={search} onChange={setSearch} />
+                <div
+                  {...dietaryDragScroll}
+                  ref={dietaryStrip}
+                  className="mouse-drag-scroll pos-scroll no-scrollbar flex w-full min-w-0 snap-x flex-nowrap gap-1 overflow-x-auto rounded-xl border border-border bg-muted p-1 sm:w-auto sm:max-w-[60%]"
+                  role="group"
+                  aria-label="Dietary type"
+                >
+                  {(
+                    [
+                      { id: "ALL", label: "All" },
+                      { id: "VEG", label: "Veg" },
+                      { id: "NON_VEG", label: "Non-Veg" },
+                      { id: "EGG", label: "Egg" },
+                    ] as const
+                  ).map((option) => (
+                    <Button
+                      key={option.id}
+                      variant={dietary === option.id ? "default" : "ghost"}
+                      size="sm"
+                      className="min-h-9 flex-1 shrink-0 snap-start gap-1 px-2.5 text-xs font-semibold sm:min-h-10 sm:flex-none sm:px-3 sm:text-sm"
+                      aria-pressed={dietary === option.id}
+                      onClick={() => setDietary(option.id)}
+                    >
+                      {option.id !== "ALL" && (
+                        <span aria-hidden="true">
+                          <DietaryBadge type={option.id} />
+                        </span>
+                      )}
+                      {option.label}
+                    </Button>
+                  ))}
+                </div>
               </div>
             </div>
+
+            <CategoryStrip
+              categories={activeCategories}
+              items={activeItems}
+              selected={category}
+              onSelect={setCategory}
+              activeSectionId={activeSectionId}
+            />
+
+            <MenuGrid
+              categories={activeCategories}
+              title={
+                category === null
+                  ? "All Items"
+                  : (activeCategories.find((c) => c.id === category)?.name ?? "Menu")
+              }
+              items={items}
+              sort={sort}
+              onSort={setSort}
+              loading={categories.isLoading || menuItems.isLoading}
+              error={categories.isError || menuItems.isError}
+              quantities={quantities}
+              canEdit={canEdit}
+              onAdd={cart.add}
+              onReset={() => {
+                setSearch("");
+                setCategory(null);
+                setDietary("ALL");
+              }}
+              onRetry={() => {
+                void Promise.all([categories.refetch(), menuItems.refetch()]);
+              }}
+            />
           </div>
 
-          <CategoryStrip
-            categories={activeCategories}
-            items={activeItems}
-            selected={category}
-            onSelect={setCategory}
-          />
-
-          <MenuGrid
-            categories={activeCategories}
-            title={
-              category === null
-                ? "All Items"
-                : (activeCategories.find((c) => c.id === category)?.name ?? "Menu")
-            }
-            items={items}
-            sort={sort}
-            onSort={setSort}
-            loading={categories.isLoading || menuItems.isLoading}
-            error={categories.isError || menuItems.isError}
-            quantities={quantities}
-            canEdit={canEdit}
-            onAdd={cart.add}
-            onReset={() => {
-              setSearch("");
-              setCategory(null);
-              setDietary("ALL");
-            }}
-            onRetry={() => {
-              void Promise.all([categories.refetch(), menuItems.refetch()]);
-            }}
-          />
+          {/* Floating / Fixed "Menu" Category Jump Button */}
+          {!cartSheetOpen &&
+            !checkoutOpen &&
+            !holdOpen &&
+            !heldOpen &&
+            !pastOpen &&
+            !receiptOpen &&
+            !cancelPaidTarget && (
+              <CategoryJumpMenu
+                categories={activeCategories}
+                categoryCounts={categoryCounts}
+                activeSectionId={activeSectionId}
+                onSelect={jumpToCategory}
+              />
+            )}
         </div>
 
         {/* Desktop split right-column cart panel */}

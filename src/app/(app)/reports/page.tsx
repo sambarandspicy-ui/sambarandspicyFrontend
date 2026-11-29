@@ -1,2 +1,5 @@
-import { BillingReportsWorkspace } from "@/components/reports/BillingReportsWorkspace";
-export default function ReportsPage() { return <BillingReportsWorkspace />; }
+import { ReportsWorkspace } from "@/components/reports/ReportsWorkspace";
+
+export default function ReportsPage() {
+  return <ReportsWorkspace />;
+}

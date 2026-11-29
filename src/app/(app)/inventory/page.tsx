@@ -1,2 +1,5 @@
-import { ComingSoon } from "@/components/shared/coming-soon";
-export default function InventoryPage() { return <ComingSoon section="Inventory" />; }
+import { InventoryWorkspace } from "@/components/inventory/InventoryWorkspace";
+
+export default function InventoryPage() {
+  return <InventoryWorkspace />;
+}

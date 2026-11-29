@@ -19,8 +19,8 @@ import { formatDecimal, formatINR } from "@/lib/format";
 import { qty } from "@/components/inventory/shared";
 import { istTime, type ReportData } from "./reportData";
 
-const percent = (n: number | null) =>
-  n === null ? "N/A" : `${formatDecimal(n)}%`;
+const percent = (n: number | null | undefined) =>
+  n == null || !Number.isFinite(n) ? "N/A" : `${formatDecimal(n)}%`;
 
 export function TopSellersTable({ data }: { data: ReportData }) {
   const [search, setSearch] = useState("");
@@ -69,7 +69,7 @@ export function TopSellersTable({ data }: { data: ReportData }) {
               <span>Share: {percent(x.sales_share_percent)}</span>
               <span>
                 Est. contrib:{" "}
-                {x.estimated_contribution === null
+                {x.estimated_contribution == null
                   ? "N/A"
                   : formatINR(x.estimated_contribution)}
               </span>
@@ -115,12 +115,12 @@ export function TopSellersTable({ data }: { data: ReportData }) {
                 </TableCell>
                 <TableCell
                   title={
-                    x.estimated_contribution === null
+                    x.estimated_contribution == null
                       ? "Cost was missing on at least one sold line"
                       : undefined
                   }
                 >
-                  {x.estimated_contribution === null
+                  {x.estimated_contribution == null
                     ? "N/A"
                     : formatINR(x.estimated_contribution)}
                 </TableCell>
@@ -317,7 +317,12 @@ export function InventoryWasteTable({ data }: { data: ReportData }) {
       | "used_cost"
       | "waste_cost"
       | "closing_value",
-  ) => data.stock.reduce((n, x) => n + Math.round(x[key] * 100), 0) / 100;
+  ) =>
+    data.stock.reduce(
+      (n, x) =>
+        n + Math.round((Number.isFinite(x[key]) ? x[key] : 0) * 100),
+      0,
+    ) / 100;
 
   return (
     <Card className="overflow-hidden">

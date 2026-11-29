@@ -197,7 +197,7 @@ export function ReportsWorkspace() {
             >
               {exporting === "pdf" ? "Generating..." : "Export PDF"}
             </Button>
-            {user.role === "ADMIN" && (
+            {user.role !== "READ_ONLY" && (
               <Button
                 size="default"
                 leftIcon={<Plus size={16} aria-hidden="true" />}
@@ -263,7 +263,7 @@ export function ReportsWorkspace() {
           )}
         </>
       )}
-      {user.role === "ADMIN" && expenseOpen && (
+      {user.role !== "READ_ONLY" && expenseOpen && (
         <AddExpenseDialog
           onClose={() => setExpenseOpen(false)}
           pending={reports.createExpense.isPending}

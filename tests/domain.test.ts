@@ -19,5 +19,5 @@ const held=await api.holdBill({items:lines});assert.equal(held.items.length,2);a
 const halfPaid=await api.checkoutBill({bill_id:held.id,items:lines,checkout_key:"half-test-key",payment_method:"UPI",tendered_amount:1079});assert.equal(halfPaid.total_amount,1079);assert.equal(halfPaid.items.find(x=>x.portion==="HALF")?.quantity,2);
 await assert.rejects(()=>api.holdBill({items:[lines[1],lines[1]]}));
 await api.updateMenuItem(item.id,{has_half_portion:false});await assert.rejects(()=>api.holdBill({items:[lines[1]]}));
-await api.logout();await api.login("viewer","demo");await assert.rejects(()=>api.createStockAdjustment({business_date:"2026-11-20",inventory_item_id:stock.id,movement_type:"ADJUSTMENT_OUT",quantity:1,notes:"test"}),{status:403});await api.logout();await api.login("cashier","demo");await assert.rejects(()=>api.getFinancialSummary({from:null,to:null}),{status:403});console.log("Domain invariants passed");}
+await api.logout();await api.login("viewer","demo");await assert.rejects(()=>api.createStockAdjustment({business_date:"2026-11-20",inventory_item_id:stock.id,movement_type:"ADJUSTMENT_OUT",quantity:1,notes:"test"}),{status:403});await api.logout();await api.login("cashier","demo");await assert.rejects(()=>api.getUsers(),{status:403});console.log("Domain invariants passed");}
 main().catch(e=>{console.error(e);process.exitCode=1;});

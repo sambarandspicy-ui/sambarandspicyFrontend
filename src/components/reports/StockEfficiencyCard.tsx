@@ -39,7 +39,7 @@ export function StockEfficiencyCard({
         <div className="font-bold tabular-nums">
           <span>Waste ratio</span>
           <strong>
-            {s.waste_ratio_percent === null
+            {s.waste_ratio_percent == null
               ? "N/A"
               : `${formatDecimal(s.waste_ratio_percent)}%`}
           </strong>

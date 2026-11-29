@@ -46,17 +46,15 @@ export function BillingHeaderBar({
             )}
           </>
         )}
-        {role !== "BILLING" && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="min-h-10 px-3"
-            leftIcon={<History size={16} aria-hidden="true" />}
-            onClick={onPastBills}
-          >
-            Past Bills
-          </Button>
-        )}
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-h-10 px-3"
+          leftIcon={<History size={16} aria-hidden="true" />}
+          onClick={onPastBills}
+        >
+          Past Bills
+        </Button>
       </div>
     </div>
   );

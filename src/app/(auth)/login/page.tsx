@@ -1,4 +1,5 @@
 "use client";
+import { WorkspaceError } from "@/components/shared/WorkspaceError";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -33,7 +34,7 @@ const schema = z.object({
 type Values = z.infer<typeof schema>;
 
 export default function Login() {
-  const { user, ready, login } = useAuth();
+  const { user, ready, sessionError, login } = useAuth();
   const router = useRouter();
   const [error, setError] = useState("");
   const [resetOpen, setResetOpen] = useState(false);
@@ -59,7 +60,7 @@ export default function Login() {
 
   useEffect(() => {
     if (ready && user) router.replace("/billing");
-  }, [ready, user, router]);
+  }, [ready, user, sessionError, router]);
 
   async function demo(role: Role) {
     if (pending) return;
@@ -97,6 +98,8 @@ export default function Login() {
       );
     }
   }
+
+  if (sessionError) return <WorkspaceError />;
 
   if (!ready || user) {
     return (

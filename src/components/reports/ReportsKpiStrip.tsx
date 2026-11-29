@@ -36,7 +36,7 @@ export function ReportsKpiStrip({ data }: { data: ReportData }) {
           ? "Gross operational contribution"
           : "Operational profit",
       value: s.estimated_operating_profit,
-      sub: `${s.estimated_operating_margin_percent === null ? "N/A" : `${formatDecimal(s.estimated_operating_margin_percent)}% margin`}${s.operating_expense === 0 ? " - excludes operating expenses" : " - estimated"}`,
+      sub: `${s.estimated_operating_margin_percent == null ? "N/A" : `${formatDecimal(s.estimated_operating_margin_percent)}% margin`}${s.operating_expense === 0 ? " - excludes operating expenses" : " - estimated"}`,
       tone: s.estimated_operating_profit >= 0 ? ("success" as const) : ("critical" as const),
     },
   ];

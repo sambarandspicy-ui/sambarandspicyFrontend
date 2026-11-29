@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/shared/page-header";
 import { Plus, LockKeyhole } from "lucide-react";
 import { QueryError, QuerySkeleton } from "@/components/shared/QueryState";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/providers/auth-provider";
 import { useInventory, useNotifications } from "@/hooks/queries";
 import type { InventoryItem } from "@/types/domain";
@@ -29,7 +30,7 @@ const tabs: { id: Tab; label: string }[] = [
 ];
 export function InventoryWorkspace() {
   const { user } = useAuth();
-  const admin = user?.role === "ADMIN";
+  const admin = user?.role === "ADMIN" || user?.role === "BILLING";
   const inventory = useInventory();
   const notifications = useNotifications();
   const [tab, setTab] = useState<Tab>("overview");
@@ -49,11 +50,11 @@ export function InventoryWorkspace() {
     inventory.movements.isLoading ||
     notifications.notifications.isLoading;
   const failed =
-    inventory.items.isError ||
-    inventory.purchases.isError ||
-    inventory.dailyEntries.isError ||
-    inventory.movements.isError ||
-    notifications.notifications.isError;
+    inventory.items.isLoadingError ||
+    inventory.purchases.isLoadingError ||
+    inventory.dailyEntries.isLoadingError ||
+    inventory.movements.isLoadingError ||
+    notifications.notifications.isLoadingError;
   async function saveItem(input: InventoryInput) {
     if (!admin) throw new Error("Access denied");
     if (itemDialog?.item) {
@@ -118,7 +119,17 @@ export function InventoryWorkspace() {
         </nav>
       </div>
       {busy ? (
-        <QuerySkeleton />
+        tab === "overview" ? (
+          <div role="status" aria-label="Loading inventory" className="space-y-6">
+            <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+              {[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-28 rounded-2xl" />)}
+            </div>
+            <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
+              <Skeleton className="h-[27rem] rounded-2xl xl:col-span-8" />
+              <Skeleton className="h-[32rem] rounded-2xl xl:col-span-4" />
+            </div>
+          </div>
+        ) : <QuerySkeleton />
       ) : failed ? (
         <QueryError
           onRetry={() => {

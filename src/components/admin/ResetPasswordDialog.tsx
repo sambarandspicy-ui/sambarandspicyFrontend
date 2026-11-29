@@ -68,7 +68,7 @@ export function ResetPasswordDialog({
         <DialogHeader>
           <DialogTitle>Reset password</DialogTitle>
           <DialogDescription>
-            Set a new demo password for {user.full_name}.
+            Set a new password for {user.full_name} (@{user.username}).
           </DialogDescription>
         </DialogHeader>
         <form

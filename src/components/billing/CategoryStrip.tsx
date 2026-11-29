@@ -11,11 +11,13 @@ export function CategoryStrip({
   items,
   selected,
   onSelect,
+  activeSectionId,
 }: {
   categories: Category[];
   items: MenuItem[];
   selected: number | null;
   onSelect: (id: number | null) => void;
+  activeSectionId?: number | null;
 }) {
   const dragScroll = useMouseDragScroll();
 
@@ -53,16 +55,19 @@ export function CategoryStrip({
 
       {categories.map((c) => {
         const active = selected === c.id;
+        const isCurrentSection = selected === null && activeSectionId === c.id;
         return (
           <Button
             key={c.id}
             variant={active ? "default" : "outline"}
             size="default"
             className={cn(
-              "snap-start rounded-full px-3 whitespace-nowrap",
+              "snap-start rounded-full px-3 whitespace-nowrap transition-colors",
               active
                 ? "border border-[#b58a27]/50 ring-1 ring-[#b58a27]/30"
-                : "bg-card hover:bg-muted",
+                : isCurrentSection
+                  ? "border-[#b58a27]/60 bg-muted/80 ring-1 ring-[#b58a27]/30 text-foreground"
+                  : "bg-card hover:bg-muted",
             )}
             aria-pressed={active}
             onClick={() => onSelect(c.id)}
@@ -84,6 +89,8 @@ export function CategoryStrip({
                 "px-2 py-0.5 text-[11px] tabular-nums",
                 active &&
                   "border-transparent bg-white/20 text-white dark:bg-white/20",
+                isCurrentSection &&
+                  "border-[#b58a27]/40 text-[#7c5c17] dark:text-[#ebc96f]",
               )}
             >
               {items.filter((i) => i.category_id === c.id).length}

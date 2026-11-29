@@ -38,7 +38,7 @@ export function Sidebar({
 }) {
   const { user } = useAuth();
   const visibleLinks = links.filter(
-    (link) => user?.role !== "BILLING" || link.href === "/billing",
+    (link) => link.href !== "/admin" || user?.role === "ADMIN",
   );
 
   return (
@@ -159,7 +159,7 @@ export function MobileBottomNav({
 }) {
   const { user } = useAuth();
   const visibleLinks = links.filter(
-    (link) => user?.role !== "BILLING" || link.href === "/billing",
+    (link) => link.href !== "/admin" || user?.role === "ADMIN",
   );
 
   return (

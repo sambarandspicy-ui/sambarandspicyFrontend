@@ -12,7 +12,7 @@ export function RoleGate({
   children: React.ReactNode;
 }) {
   const { user } = useAuth();
-  if (user?.role === "BILLING" && pathname !== "/billing") {
+  if (user?.role === "BILLING" && (pathname === "/admin" || pathname.startsWith("/admin/"))) {
     return (
       <div className="flex min-h-[55vh] flex-col items-center justify-center gap-4 text-center">
         <span className="rounded-xl bg-amber-50 p-3 text-amber-700">
@@ -20,7 +20,7 @@ export function RoleGate({
         </span>
         <h1 className="text-2xl font-bold text-foreground">Access denied</h1>
         <p className="text-muted-foreground">
-          Your billing account does not have access to this page.
+          Your account does not have access to this store administration page.
         </p>
         <Button asChild size="lg">
           <Link href="/billing">Return to billing</Link>

@@ -1,4 +1,5 @@
 "use client";
+import { WorkspaceError } from "@/components/shared/WorkspaceError";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ import { billingSyncManager } from "@/services/offline/billingSyncManager";
 import { cn } from "@/lib/utils";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, ready } = useAuth();
+  const { user, ready, sessionError } = useAuth();
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
@@ -27,8 +28,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     notifications.notifications.data?.filter((n) => n.status === "OPEN").length ?? 0;
 
   useEffect(() => {
-    if (ready && !user) router.replace("/login");
-  }, [ready, user, router]);
+    if (ready && !sessionError && !user) router.replace("/login");
+  }, [ready, user, sessionError, router]);
 
   useEffect(() => {
     if (!ready || !user?.id) return;
@@ -52,6 +53,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [hasUnsyncedBills]);
 
+  if (sessionError) return <WorkspaceError />;
   if (!ready || !user) return <WorkspaceLoading />;
 
   const title =

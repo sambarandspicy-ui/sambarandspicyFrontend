@@ -454,8 +454,21 @@ export class HttpPosApiClient implements PosApiClient {
     return this.request<void>(`/bills/${id}/reprint`, { method: "POST" });
   }
 
-  getInventoryItems() {
-    return this.request<D.InventoryItem[]>("/inventory/items");
+  async getInventoryItems() {
+    const raw = await this.request<any[]>("/inventory/items");
+    return (raw ?? []).map((i) => ({
+      id: i.id,
+      name: i.name ?? "",
+      sku: i.sku ?? null,
+      unit: i.unit ?? "",
+      current_qty: Number(i.current_qty ?? i.currentQty ?? 0) || 0,
+      avg_unit_cost: Number(i.avg_unit_cost ?? i.avgUnitCost ?? 0) || 0,
+      min_limit_qty: Number(i.min_limit_qty ?? i.minLimitQty ?? 0) || 0,
+      critical_limit_qty: Number(i.critical_limit_qty ?? i.criticalLimitQty ?? 0) || 0,
+      is_active: Boolean(i.is_active ?? i.isActive ?? true),
+      created_at: i.created_at ?? i.createdAt ?? "",
+      updated_at: i.updated_at ?? i.updatedAt ?? "",
+    }));
   }
   createInventoryItem(input: InventoryInput) {
     return this.request<D.InventoryItem>("/inventory/items", {
@@ -472,10 +485,28 @@ export class HttpPosApiClient implements PosApiClient {
       body: input,
     });
   }
-  getPurchases() {
-    return this.request<(D.StockPurchase & { lines: D.StockPurchaseLine[] })[]>(
-      "/inventory/purchases",
-    );
+  async getPurchases(): Promise<(D.StockPurchase & { lines: D.StockPurchaseLine[] })[]> {
+    const raw = await this.request<any[]>("/inventory/purchases");
+    return (raw ?? []).map((p) => ({
+      id: p.id,
+      purchase_reference: p.purchase_reference ?? p.purchaseReference ?? p.purchase_number ?? null,
+      supplier_name: p.supplier_name ?? p.supplierName ?? null,
+      business_date: p.business_date ?? p.businessDate ?? "",
+      total_amount: Number(p.total_amount ?? p.totalAmount ?? 0) || 0,
+      notes: p.notes ?? null,
+      created_by: p.created_by ?? p.createdBy ?? 1,
+      created_at: p.created_at ?? p.createdAt ?? "",
+      lines: Array.isArray(p.lines)
+        ? p.lines.map((l: any) => ({
+            id: l.id,
+            purchase_id: l.purchase_id ?? l.purchaseId ?? p.id,
+            inventory_item_id: l.inventory_item_id ?? l.inventoryItemId,
+            quantity: Number(l.quantity ?? 0) || 0,
+            unit_cost: Number(l.unit_cost ?? l.unitCost ?? 0) || 0,
+            line_total: Number(l.line_total ?? l.lineTotal ?? 0) || 0,
+          }))
+        : [],
+    }));
   }
   createPurchase(input: PurchaseInput) {
     return this.request<D.StockPurchase>("/inventory/purchases", {
@@ -483,8 +514,19 @@ export class HttpPosApiClient implements PosApiClient {
       body: input,
     });
   }
-  getDailyEntries() {
-    return this.request<D.StockDailyEntry[]>("/inventory/daily-entries");
+  async getDailyEntries(): Promise<D.StockDailyEntry[]> {
+    const raw = await this.request<any[]>("/inventory/daily-entries");
+    return (raw ?? []).map((e) => ({
+      id: e.id,
+      request_key: e.request_key ?? e.requestKey ?? null,
+      business_date: e.business_date ?? e.businessDate ?? "",
+      inventory_item_id: e.inventory_item_id ?? e.inventoryItemId ?? 0,
+      used_qty: Number(e.used_qty ?? e.usedQty ?? 0) || 0,
+      wasted_qty: Number(e.wasted_qty ?? e.wastedQty ?? 0) || 0,
+      notes: e.notes ?? null,
+      created_by: e.created_by ?? e.createdBy ?? e.recorded_by ?? 1,
+      posted_at: e.posted_at ?? e.postedAt ?? e.created_at ?? "",
+    }));
   }
   createDailyEntry(input: DailyEntryInput) {
     return this.request<D.StockDailyEntry>("/inventory/daily-entries", {
@@ -495,8 +537,23 @@ export class HttpPosApiClient implements PosApiClient {
         : undefined,
     });
   }
-  getStockMovements() {
-    return this.request<D.StockMovement[]>("/inventory/movements");
+  async getStockMovements(): Promise<D.StockMovement[]> {
+    const raw = await this.request<any[]>("/inventory/movements");
+    return (raw ?? []).map((m) => ({
+      id: m.id,
+      inventory_item_id: m.inventory_item_id ?? m.inventoryItemId ?? 0,
+      business_date: m.business_date ?? m.businessDate ?? "",
+      movement_type: m.movement_type ?? m.movementType ?? "PURCHASE",
+      quantity_delta: Number(m.quantity_delta ?? m.quantityDelta ?? m.quantity ?? 0) || 0,
+      cost_per_unit_snapshot: Number(m.cost_per_unit_snapshot ?? m.costPerUnitSnapshot ?? m.unit_cost ?? 0) || 0,
+      cost_amount: Number(m.cost_amount ?? m.costAmount ?? m.total_cost ?? 0) || 0,
+      balance_after: Number(m.balance_after ?? m.balanceAfter ?? 0) || 0,
+      purchase_line_id: m.purchase_line_id ?? m.purchaseLineId ?? null,
+      daily_entry_id: m.daily_entry_id ?? m.dailyEntryId ?? null,
+      notes: m.notes ?? null,
+      recorded_by: m.recorded_by ?? m.recordedBy ?? m.created_by ?? 1,
+      recorded_at: m.recorded_at ?? m.recordedAt ?? m.created_at ?? "",
+    }));
   }
   createStockAdjustment(input: AdjustmentInput) {
     return this.request<D.StockMovement>("/inventory/adjustments", {
@@ -505,29 +562,93 @@ export class HttpPosApiClient implements PosApiClient {
     });
   }
 
-  getFinancialSummary(range: D.ReportDateRange) {
-    return this.request<
-      D.FinancialSummaryReport & { trend: D.SalesTrendPoint[] }
-    >(`/reports/summary${query(range)}`);
+  async getFinancialSummary(range: D.ReportDateRange): Promise<D.FinancialSummaryReport & { trend: D.SalesTrendPoint[] }> {
+    const raw = await this.request<any>(`/reports/summary${query(range)}`);
+    return {
+      sales_revenue: Number(raw?.sales_revenue ?? raw?.salesRevenue ?? 0) || 0,
+      stock_used_cost: Number(raw?.stock_used_cost ?? raw?.stockUsedCost ?? 0) || 0,
+      waste_cost: Number(raw?.waste_cost ?? raw?.wasteCost ?? 0) || 0,
+      stock_adjustment_loss: Number(raw?.stock_adjustment_loss ?? raw?.stockAdjustmentLoss ?? 0) || 0,
+      operating_expense: Number(raw?.operating_expense ?? raw?.operatingExpense ?? 0) || 0,
+      purchase_cash_outflow: Number(raw?.purchase_cash_outflow ?? raw?.purchaseCashOutflow ?? 0) || 0,
+      contribution_after_stock_cost: Number(raw?.contribution_after_stock_cost ?? raw?.contributionAfterStockCost ?? 0) || 0,
+      estimated_operating_profit: Number(raw?.estimated_operating_profit ?? raw?.estimatedOperatingProfit ?? 0) || 0,
+      waste_ratio_percent: raw?.waste_ratio_percent != null ? Number(raw.waste_ratio_percent) : raw?.wasteRatioPercent != null ? Number(raw.wasteRatioPercent) : null,
+      estimated_operating_margin_percent: raw?.estimated_operating_margin_percent != null ? Number(raw.estimated_operating_margin_percent) : raw?.estimatedOperatingMarginPercent != null ? Number(raw.estimatedOperatingMarginPercent) : null,
+      trend: Array.isArray(raw?.trend)
+        ? raw.trend.map((t: any) => ({
+            business_date: t.business_date ?? t.businessDate ?? "",
+            sales_revenue: Number(t.sales_revenue ?? t.salesRevenue ?? 0) || 0,
+            stock_used_cost: Number(t.stock_used_cost ?? t.stockUsedCost ?? 0) || 0,
+            waste_cost: Number(t.waste_cost ?? t.wasteCost ?? 0) || 0,
+            stock_adjustment_loss: Number(t.stock_adjustment_loss ?? t.stockAdjustmentLoss ?? 0) || 0,
+            operating_expense: Number(t.operating_expense ?? t.operatingExpense ?? 0) || 0,
+            contribution_after_stock_cost: Number(t.contribution_after_stock_cost ?? t.contributionAfterStockCost ?? 0) || 0,
+            estimated_operating_profit: Number(t.estimated_operating_profit ?? t.estimatedOperatingProfit ?? 0) || 0,
+            waste_ratio_percent: t.waste_ratio_percent != null ? Number(t.waste_ratio_percent) : t.wasteRatioPercent != null ? Number(t.wasteRatioPercent) : null,
+            estimated_operating_margin_percent: t.estimated_operating_margin_percent != null ? Number(t.estimated_operating_margin_percent) : t.estimatedOperatingMarginPercent != null ? Number(t.estimatedOperatingMarginPercent) : null,
+            purchase_cash_outflow: Number(t.purchase_cash_outflow ?? t.purchaseCashOutflow ?? 0) || 0,
+          }))
+        : [],
+    };
   }
   getSalesLedger(range: D.ReportDateRange) {
     return this.request<D.SalesLedgerRow[]>(`/reports/sales${query(range)}`);
   }
-  getMenuItemSales(range: D.ReportDateRange) {
-    return this.request<D.MenuItemSalesRow[]>(`/reports/items${query(range)}`);
+  async getMenuItemSales(range: D.ReportDateRange): Promise<D.MenuItemSalesRow[]> {
+    const raw = await this.request<any[]>(`/reports/items${query(range)}`);
+    return (raw ?? []).map((item) => ({
+      business_date: item.business_date ?? item.businessDate ?? "",
+      menu_item_id: item.menu_item_id ?? item.menuItemId ?? 0,
+      item_name: item.item_name ?? item.itemName ?? "",
+      quantity_sold: Number(item.quantity_sold ?? item.quantitySold ?? 0) || 0,
+      sales_revenue: Number(item.sales_revenue ?? item.salesRevenue ?? 0) || 0,
+      estimated_item_cost: item.estimated_item_cost != null ? Number(item.estimated_item_cost) : item.estimatedItemCost != null ? Number(item.estimatedItemCost) : null,
+      estimated_item_profit: item.estimated_item_profit != null ? Number(item.estimated_item_profit) : item.estimatedItemProfit != null ? Number(item.estimatedItemProfit) : null,
+      quantity_missing_cost: Number(item.quantity_missing_cost ?? item.quantityMissingCost ?? 0) || 0,
+    }));
   }
-  getInventorySummary(range: D.ReportDateRange) {
-    return this.request<D.InventorySummaryRow[]>(
-      `/reports/inventory${query(range)}`,
-    );
+  async getInventorySummary(range: D.ReportDateRange): Promise<D.InventorySummaryRow[]> {
+    const raw = await this.request<any[]>(`/reports/inventory${query(range)}`);
+    return (raw ?? []).map((row) => ({
+      inventory_item_id: row.inventory_item_id ?? row.inventoryItemId ?? 0,
+      name: row.name ?? "",
+      unit: (row.unit ?? "PIECE") as D.InventoryUnit,
+      opening_qty: Number(row.opening_qty ?? row.openingQty ?? 0) || 0,
+      opening_value: Number(row.opening_value ?? row.openingValue ?? 0) || 0,
+      purchase_qty: Number(row.purchase_qty ?? row.purchaseQty ?? 0) || 0,
+      purchase_value: Number(row.purchase_value ?? row.purchaseValue ?? 0) || 0,
+      used_qty: Number(row.used_qty ?? row.usedQty ?? 0) || 0,
+      waste_qty: Number(row.waste_qty ?? row.wasteQty ?? 0) || 0,
+      adjustment_qty: Number(row.adjustment_qty ?? row.adjustmentQty ?? 0) || 0,
+      closing_qty: Number(row.closing_qty ?? row.closingQty ?? 0) || 0,
+      closing_value: Number(row.closing_value ?? row.closingValue ?? 0) || 0,
+    }));
   }
-  getWasteAnalysis(range: D.ReportDateRange) {
-    return this.request<D.WasteAnalysisRow[]>(`/reports/waste${query(range)}`);
+  async getWasteAnalysis(range: D.ReportDateRange): Promise<D.WasteAnalysisRow[]> {
+    const raw = await this.request<any[]>(`/reports/waste${query(range)}`);
+    return (raw ?? []).map((row) => ({
+      inventory_item_id: row.inventory_item_id ?? row.inventoryItemId ?? 0,
+      name: row.name ?? "",
+      unit: (row.unit ?? "PIECE") as D.InventoryUnit,
+      used_qty: Number(row.used_qty ?? row.usedQty ?? 0) || 0,
+      used_cost: Number(row.used_cost ?? row.usedCost ?? 0) || 0,
+      waste_qty: Number(row.waste_qty ?? row.wasteQty ?? 0) || 0,
+      waste_cost: Number(row.waste_cost ?? row.wasteCost ?? 0) || 0,
+      waste_ratio_percent: row.waste_ratio_percent != null ? Number(row.waste_ratio_percent) : row.wasteRatioPercent != null ? Number(row.wasteRatioPercent) : null,
+    }));
   }
-  getOperatingExpenses(range: D.ReportDateRange) {
-    return this.request<D.OperatingExpense[]>(
-      `/operating-expenses${query(range)}`,
-    );
+  async getOperatingExpenses(range: D.ReportDateRange): Promise<D.OperatingExpense[]> {
+    const raw = await this.request<any[]>(`/operating-expenses${query(range)}`);
+    return (raw ?? []).map((exp) => ({
+      id: exp.id ?? 0,
+      business_date: exp.business_date ?? exp.businessDate ?? "",
+      expense_category: exp.expense_category ?? exp.expenseCategory ?? "OTHER",
+      description: exp.description ?? "",
+      amount: Number(exp.amount ?? 0) || 0,
+      created_by: exp.created_by ?? exp.createdBy ?? 0,
+      created_at: exp.created_at ?? exp.createdAt ?? "",
+    }));
   }
   createOperatingExpense(input: ExpenseInput) {
     return this.request<D.OperatingExpense>("/operating-expenses", {

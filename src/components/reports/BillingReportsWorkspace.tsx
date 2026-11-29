@@ -226,7 +226,7 @@ export function BillingReportsWorkspace() {
                             <strong>{formatINR(item.revenue)}</strong>
                           </TableCell>
                           <TableCell>
-                            {share === null ? (
+                            {share == null || !Number.isFinite(share) ? (
                               "N/A"
                             ) : (
                               <span className="flex items-center gap-3">
@@ -310,25 +310,25 @@ export function BillingReportsWorkspace() {
                       >
                         View receipt
                       </Button>
+                      {user?.role !== "READ_ONLY" && bill.id > 0 && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          onClick={() => setCancelTarget(bill)}
+                        >
+                          Cancel bill
+                        </Button>
+                      )}
                       {user?.role === "ADMIN" && bill.id > 0 && (
-                        <>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                            onClick={() => setCancelTarget(bill)}
-                          >
-                            Cancel bill
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                            onClick={() => setDeleteTarget(bill)}
-                          >
-                            Delete bill
-                          </Button>
-                        </>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          onClick={() => setDeleteTarget(bill)}
+                        >
+                          Delete bill
+                        </Button>
                       )}
                     </div>
                   </div>
@@ -370,48 +370,49 @@ export function BillingReportsWorkspace() {
         preview
       />
 
+      {user.role !== "READ_ONLY" && (
+        <CancelBillDialog
+          key={cancelTarget?.id ?? "report-paid-none"}
+          bill={cancelTarget}
+          open={!!cancelTarget}
+          onOpenChange={(open) => {
+            if (!open) setCancelTarget(null);
+          }}
+          title={
+            cancelTarget?.bill_number
+              ? `Cancel bill ${cancelTarget.bill_number}?`
+              : "Cancel paid bill?"
+          }
+          description="This marks the completed bill as cancelled and removes it from sales totals. A reason is required."
+          pending={cancelPaidBill.isPending}
+          onCancel={async (id, reason) => {
+            const cancelled = await cancelPaidBill.mutateAsync({ id, reason });
+            setCancelTarget(null);
+            setNotice(
+              `Bill ${cancelled.bill_number ?? `#${cancelled.id}`} cancelled.`,
+            );
+          }}
+        />
+      )}
+
       {user.role === "ADMIN" && (
-        <>
-          <CancelBillDialog
-            key={cancelTarget?.id ?? "report-paid-none"}
-            bill={cancelTarget}
-            open={!!cancelTarget}
-            onOpenChange={(open) => {
-              if (!open) setCancelTarget(null);
-            }}
-            title={
-              cancelTarget?.bill_number
-                ? `Cancel bill ${cancelTarget.bill_number}?`
-                : "Cancel paid bill?"
-            }
-            description="This marks the completed bill as cancelled and removes it from sales totals. A reason is required."
-            pending={cancelPaidBill.isPending}
-            onCancel={async (id, reason) => {
-              const cancelled = await cancelPaidBill.mutateAsync({ id, reason });
-              setCancelTarget(null);
-              setNotice(
-                `Bill ${cancelled.bill_number ?? `#${cancelled.id}`} cancelled.`,
-              );
-            }}
-          />
-          <DeleteBillDialog
-            key={deleteTarget?.id ?? "report-delete-none"}
-            bill={deleteTarget}
-            open={!!deleteTarget}
-            onOpenChange={(open) => {
-              if (!open) setDeleteTarget(null);
-            }}
-            pending={deleteBill.isPending}
-            onDelete={async (id) => {
-              const deleted = deleteTarget!;
-              await deleteBill.mutateAsync(id);
-              setDeleteTarget(null);
-              setNotice(
-                `Bill ${deleted.bill_number ?? `#${deleted.id}`} deleted.`,
-              );
-            }}
-          />
-        </>
+        <DeleteBillDialog
+          key={deleteTarget?.id ?? "report-delete-none"}
+          bill={deleteTarget}
+          open={!!deleteTarget}
+          onOpenChange={(open) => {
+            if (!open) setDeleteTarget(null);
+          }}
+          pending={deleteBill.isPending}
+          onDelete={async (id) => {
+            const deleted = deleteTarget!;
+            await deleteBill.mutateAsync(id);
+            setDeleteTarget(null);
+            setNotice(
+              `Bill ${deleted.bill_number ?? `#${deleted.id}`} deleted.`,
+            );
+          }}
+        />
       )}
 
       {notice && <Toast message={notice} onDismiss={() => setNotice("")} />}

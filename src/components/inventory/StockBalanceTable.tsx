@@ -13,13 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { MoreHorizontal } from "lucide-react";
+import { BookOpen, Pencil, SlidersHorizontal } from "lucide-react";
 import type { InventoryItem } from "@/types/domain";
 import { getStockStatus } from "@/lib/calculations";
 import { StockBadge, qty, unitCost } from "./shared";
@@ -186,33 +180,22 @@ export function StockBalanceTable({
                 <TableCell>
                   <StockBadge item={i} />
                 </TableCell>
-                <TableCell>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Actions for ${i.name}`}
-                      >
-                        <MoreHorizontal size={19} aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent className="w-48" align="end" sideOffset={4}>
-                      <DropdownMenuItem onSelect={() => onLedger(i.id)}>
-                        View ledger
-                      </DropdownMenuItem>
-                      {admin && (
-                        <>
-                          <DropdownMenuItem onSelect={() => onEdit(i)}>
-                            Edit item &amp; limits
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => onAdjust(i)}>
-                            Stock correction
-                          </DropdownMenuItem>
-                        </>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                <TableCell className="px-2">
+                  <div className="flex items-center" role="group" aria-label={`Actions for ${i.name}`}>
+                    <Button variant="ghost" size="icon" title="View ledger" aria-label={`View ledger for ${i.name}`} onClick={() => onLedger(i.id)}>
+                      <BookOpen size={18} aria-hidden="true" />
+                    </Button>
+                    {admin && (
+                      <>
+                        <Button variant="ghost" size="icon" title="Edit item & limits" aria-label={`Edit ${i.name} and limits`} onClick={() => onEdit(i)}>
+                          <Pencil size={18} aria-hidden="true" />
+                        </Button>
+                        <Button variant="ghost" size="icon" title="Stock correction" aria-label={`Stock correction for ${i.name}`} onClick={() => onAdjust(i)}>
+                          <SlidersHorizontal size={18} aria-hidden="true" />
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}

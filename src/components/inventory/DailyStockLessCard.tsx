@@ -1,11 +1,12 @@
 "use client";
 import { useRef, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Card } from "@/components/ui/card";
 import { FormField } from "@/components/shared/form-field";
 import type { InventoryItem } from "@/types/domain";
@@ -128,12 +129,10 @@ export function DailyStockLessCard({
             htmlFor="daily-business-date"
             error={errors.business_date?.message}
           >
-            <Input
-              id="daily-business-date"
-              type="date"
-              error={Boolean(errors.business_date)}
-              {...register("business_date")}
-            />
+            <Controller control={control} name="business_date" render={({ field }) => (
+              <DatePicker id="daily-business-date" value={field.value} onChange={field.onChange}
+                onBlur={field.onBlur} disabled={pending || !!retry} error={Boolean(errors.business_date)} />
+            )} />
           </FormField>
 
           <FormField
@@ -141,20 +140,20 @@ export function DailyStockLessCard({
             htmlFor="daily-stock-item"
             error={errors.inventory_item_id?.message}
           >
-            <NativeSelect
-              id="daily-stock-item"
-              error={Boolean(errors.inventory_item_id)}
-              {...register("inventory_item_id")}
-            >
-              <option value="">Select an item</option>
-              {items
-                .filter((i) => i.is_active)
-                .map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.name} ({i.unit}) - On hand: {qty(i.current_qty)}
-                  </option>
-                ))}
-            </NativeSelect>
+            <Controller control={control} name="inventory_item_id" render={({ field }) => (
+              <Select value={field.value} onValueChange={field.onChange} disabled={pending || !!retry}>
+                <SelectTrigger id="daily-stock-item" ref={field.ref} onBlur={field.onBlur} error={Boolean(errors.inventory_item_id)} className="min-w-0 gap-2 text-left [&>span:first-child]:min-w-0 [&>span:first-child]:truncate">
+                  <SelectValue placeholder="Select an item">{selected ? `${selected.name} (${selected.unit})` : undefined}</SelectValue>
+                </SelectTrigger>
+                <SelectContent className="max-h-72 w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)]">
+                  {items.filter((i) => i.is_active).map((i) => (
+                    <SelectItem key={i.id} value={String(i.id)} className="break-words">
+                      {i.name} ({i.unit}) · On hand: {qty(i.current_qty)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )} />
           </FormField>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
