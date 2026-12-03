@@ -37,7 +37,7 @@ export function StatCard({
       <div className="min-w-0">
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
         <p
-          className="mt-2.5 break-words text-lg font-extrabold tabular-nums text-foreground sm:mt-3 sm:text-2xl"
+          className="mt-2.5 whitespace-nowrap text-base font-extrabold tabular-nums text-foreground sm:mt-3 sm:text-xl xl:text-2xl"
           title={typeof value === "string" ? value : undefined}
         >
           {value}
