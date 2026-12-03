@@ -266,9 +266,9 @@ export function StockBalanceTable({
       </div>
 
       {/* Desktop table */}
-      <div className="hidden w-full md:block">
+      <div className="hidden max-h-[65vh] w-full overflow-auto md:block">
         <Table className="min-w-0 w-full whitespace-normal text-left text-[13px] tabular-nums [&_td]:px-1.5 [&_td]:py-2.5 [&_th]:px-1.5 [&_td:first-child]:pl-3 [&_th:first-child]:pl-3 [&_td:last-child]:pr-2.5 [&_th:last-child]:pr-2.5">
-          <TableHeader className="bg-muted/40">
+          <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur-xs">
             <TableRow>
               <TableHead>Ingredient</TableHead>
               <TableHead className="text-right leading-tight">Balance</TableHead>
