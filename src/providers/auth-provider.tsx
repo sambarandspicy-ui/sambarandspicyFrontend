@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, dataMode } from "@/services/api";
 import { onSessionExpired, type SessionExpiryReason } from "@/services/api/session";
+import { ApiError } from "@/types/api";
 import type { LoginOutcome, SessionStatusResponse } from "@/services/api/types";
 import { resetDemoData } from "@/services/mock/mockPosApiClient";
 import { SessionTakeoverDialog } from "@/components/shared/SessionTakeoverDialog";
@@ -114,7 +115,20 @@ export function AuthProvider({
       return;
     }
     let active = true;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const stopPolling = () => {
+      active = false;
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", onFocusOrVisible);
+        document.removeEventListener("visibilitychange", onFocusOrVisible);
+      }
+    };
     const syncStatus = async () => {
+      if (!active) return;
       try {
         const status: SessionStatusResponse = await api.getSessionStatus();
         if (!active) return;
@@ -145,12 +159,18 @@ export function AuthProvider({
             secondsLeft: remaining,
           };
         });
-      } catch {
+      } catch (err) {
+        if (
+          err instanceof ApiError &&
+          (err.status === 403 || err.status === 404 || err.status === 405 || err.status === 501)
+        ) {
+          stopPolling();
+        }
         // Ignore transient network failures; 401 takeover errors flow via onSessionExpired.
       }
     };
 
-    const timer = setInterval(() => {
+    timer = setInterval(() => {
       if (typeof document === "undefined" || document.visibilityState !== "hidden") {
         void syncStatus();
       }
@@ -167,12 +187,7 @@ export function AuthProvider({
     }
 
     return () => {
-      active = false;
-      clearInterval(timer);
-      if (typeof window !== "undefined") {
-        window.removeEventListener("focus", onFocusOrVisible);
-        document.removeEventListener("visibilitychange", onFocusOrVisible);
-      }
+      stopPolling();
     };
   }, [user, isPublicMenuRoute]);
 
