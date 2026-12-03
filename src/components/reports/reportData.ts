@@ -1,3 +1,4 @@
+import { formatDateTimeIST } from "@/lib/format";
 import type {
   FinancialSummaryReport,
   InventorySummaryRow,
@@ -124,6 +125,7 @@ export function buildReportData(input: {
     );
     return {
       ...i,
+      unit_quantity: safeNum(i.unit_quantity ?? w?.unit_quantity, 1),
       opening_qty: safeNum(i.opening_qty),
       opening_value: safeNum(i.opening_value),
       purchase_qty: safeNum(i.purchase_qty),
@@ -223,9 +225,4 @@ export function rangeLabel(range: ReportDateRange) {
     : "All recorded dates (IST)";
 }
 
-export const istTime = (date: string) =>
-  new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata",
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(date)) + " IST";
+export const istTime = (date: string) => formatDateTimeIST(date);

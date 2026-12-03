@@ -1,7 +1,9 @@
 "use client";
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, dataMode } from "@/services/api";
 import { browserStorage, clearPublicMenuCache } from "@/services/public-menu-cache";
+import { calculateItemStockValue } from "@/lib/calculations";
+import { compareTimestampDesc } from "@/lib/format";
 import {
   REFERENCE_STALE_TIME_MS,
   fetchWithReferenceFallback,
@@ -11,14 +13,24 @@ import {
 } from "@/services/offline/posReferenceCache";
 import type {
   AdjustmentInput,
+  AuditLogPageParams,
   BillInput,
+  BillPageParams,
   CategoryInput,
+  CategoryPageParams,
   CheckoutInput,
   DailyEntryInput,
+  DailyEntryPageParams,
   ExpenseInput,
   InventoryInput,
+  InventoryPageParams,
   MenuItemInput,
+  MenuItemPageParams,
+  PaginatedResponse,
+  PaginationParams,
   PurchaseInput,
+  PurchasePageParams,
+  StockMovementPageParams,
 } from "@/services/api/types";
 import type {
   BillDetail,
@@ -167,7 +179,12 @@ export function useCatalog() {
   const refresh = useRefresh();
   const cancel = (key: readonly string[]) => client.cancelQueries({ queryKey: key });
   const stale = (key: readonly string[]) => {
-    void client.invalidateQueries({ queryKey: key, refetchType: "none" });
+    void client.invalidateQueries({
+      queryKey: key,
+      exact: true,
+      refetchType: "none",
+    });
+    void client.invalidateQueries({ queryKey: [...key, "paged"] });
     clearPublicMenuCache(dataMode, browserStorage());
     void client.invalidateQueries({ queryKey: ["public-menu"] });
     refresh(queryKeys.audits);
@@ -176,8 +193,8 @@ export function useCatalog() {
     const next = client.setQueryData<Category[]>(queryKeys.categories, (old) =>
       old
         ? [...old.filter((x) => x.id !== row.id), row].sort(
-            (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
-          )
+          (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
+        )
         : old,
     );
     if (next) void saveCategoriesSnapshot(next);
@@ -187,8 +204,8 @@ export function useCatalog() {
     const next = client.setQueryData<MenuItem[]>(queryKeys.menu, (old) =>
       old
         ? [...old.filter((x) => x.id !== row.id), row].sort(
-            (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
-          )
+          (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
+        )
         : old,
     );
     if (next) void saveMenuSnapshot(next);
@@ -414,11 +431,11 @@ export function useBilling() {
         client.setQueryData<BillDetail[]>(heldKey, (old) =>
           old
             ? [
-                saved,
-                ...old.filter(
-                  (b) => b.id !== saved.id && b.id !== context?.optimisticId,
-                ),
-              ]
+              saved,
+              ...old.filter(
+                (b) => b.id !== saved.id && b.id !== context?.optimisticId,
+              ),
+            ]
             : [saved],
         );
         done();
@@ -461,7 +478,16 @@ export function useBilling() {
   };
 }
 
-export function useInventory() {
+export function useInventory(options: {
+  loadPurchases?: boolean;
+  loadDailyEntries?: boolean;
+  loadMovements?: boolean;
+} = {}) {
+  const {
+    loadPurchases = true,
+    loadDailyEntries = true,
+    loadMovements = true,
+  } = options;
   const client = useQueryClient();
   const refresh = useRefresh();
   const done = () =>
@@ -477,9 +503,9 @@ export function useInventory() {
 
   return {
     items: useQuery({ queryKey: queryKeys.inventory, queryFn: () => api.getInventoryItems() }),
-    purchases: useQuery({ queryKey: queryKeys.purchases, queryFn: () => api.getPurchases() }),
-    dailyEntries: useQuery({ queryKey: queryKeys.daily, queryFn: () => api.getDailyEntries() }),
-    movements: useQuery({ queryKey: queryKeys.movements, queryFn: () => api.getStockMovements() }),
+    purchases: useQuery({ queryKey: queryKeys.purchases, queryFn: () => api.getPurchases(), enabled: loadPurchases }),
+    dailyEntries: useQuery({ queryKey: queryKeys.daily, queryFn: () => api.getDailyEntries(), enabled: loadDailyEntries }),
+    movements: useQuery({ queryKey: queryKeys.movements, queryFn: () => api.getStockMovements(), enabled: loadMovements }),
     createItem: useMutation({
       mutationFn: (x: InventoryInput) => api.createInventoryItem(x),
       onSuccess: (created) => {
@@ -495,7 +521,7 @@ export function useInventory() {
         input,
       }: {
         id: number;
-        input: Partial<Omit<InventoryInput, "current_qty" | "avg_unit_cost">>;
+        input: Partial<InventoryInput>;
       }) => api.updateInventoryItem(id, input),
       onSuccess: (updated) => {
         client.setQueryData<InventoryItem[]>(queryKeys.inventory, (old) =>
@@ -508,6 +534,11 @@ export function useInventory() {
       mutationFn: (x: PurchaseInput) => api.createPurchase(x),
       onSuccess: done,
     }),
+    updatePurchase: useMutation({
+      mutationFn: ({ id, input }: { id: number; input: PurchaseInput }) =>
+        api.updatePurchase(id, input),
+      onSuccess: done,
+    }),
     dailyEntry: useMutation({
       mutationFn: (x: DailyEntryInput) => api.createDailyEntry(x),
       onMutate: async (input) => {
@@ -517,11 +548,15 @@ export function useInventory() {
         const previousDaily = client.getQueryData<StockDailyEntry[]>(queryKeys.daily);
         const totalOut = input.used_qty + input.wasted_qty;
         client.setQueryData<InventoryItem[]>(queryKeys.inventory, (old) =>
-          old?.map((item) =>
-            item.id === input.inventory_item_id
-              ? { ...item, current_qty: roundStock(item.current_qty - totalOut) }
-              : item,
-          ),
+          old?.map((item) => {
+            if (item.id !== input.inventory_item_id) return item;
+            const nextQty = roundStock(item.current_qty - totalOut);
+            return {
+              ...item,
+              current_qty: nextQty,
+              stock_value: calculateItemStockValue(nextQty, item.avg_unit_cost),
+            };
+          }),
         );
         const optimisticId = -Date.now();
         const optimisticEntry: StockDailyEntry = {
@@ -552,13 +587,23 @@ export function useInventory() {
         client.setQueryData<StockDailyEntry[]>(queryKeys.daily, (old) =>
           old
             ? [
-                created,
-                ...old.filter(
-                  (entry) =>
-                    entry.id !== created.id && entry.id !== context?.optimisticId,
-                ),
-              ]
+              created,
+              ...old.filter(
+                (entry) =>
+                  entry.id !== created.id && entry.id !== context?.optimisticId,
+              ),
+            ]
             : old,
+        );
+        done();
+      },
+    }),
+    updateDailyEntry: useMutation({
+      mutationFn: ({ id, input }: { id: number; input: DailyEntryInput }) =>
+        api.updateDailyEntry(id, input),
+      onSuccess: (updated) => {
+        client.setQueryData<StockDailyEntry[]>(queryKeys.daily, (old) =>
+          old?.map((entry) => (entry.id === updated.id ? updated : entry)),
         );
         done();
       },
@@ -569,7 +614,14 @@ export function useInventory() {
         client.setQueryData<InventoryItem[]>(queryKeys.inventory, (old) =>
           old?.map((item) =>
             item.id === movement.inventory_item_id
-              ? { ...item, current_qty: movement.balance_after }
+              ? {
+                ...item,
+                current_qty: movement.balance_after,
+                stock_value: calculateItemStockValue(
+                  movement.balance_after,
+                  item.avg_unit_cost,
+                ),
+              }
               : item,
           ),
         );
@@ -582,33 +634,64 @@ export function useInventory() {
   };
 }
 
-export function useReports(range: ReportDateRange) {
+export function useReports(
+  range: ReportDateRange,
+  options: {
+    loadLedger?: boolean;
+    loadItems?: boolean;
+    loadStock?: boolean;
+    loadExpenses?: boolean;
+  } = {},
+) {
+  const {
+    loadLedger = true,
+    loadItems = true,
+    loadStock = true,
+    loadExpenses = true,
+  } = options;
   const client = useQueryClient();
   const refresh = useRefresh();
   return {
     summary: useQuery({
       queryKey: [...queryKeys.reports, "summary", range],
       queryFn: () => api.getFinancialSummary(range),
+      placeholderData: keepPreviousData,
+      staleTime: 30_000,
     }),
     ledger: useQuery({
       queryKey: [...queryKeys.reports, "ledger", range],
       queryFn: () => api.getSalesLedger(range),
+      placeholderData: keepPreviousData,
+      staleTime: 30_000,
+      enabled: loadLedger,
     }),
     items: useQuery({
       queryKey: [...queryKeys.reports, "items", range],
       queryFn: () => api.getMenuItemSales(range),
+      placeholderData: keepPreviousData,
+      staleTime: 30_000,
+      enabled: loadItems,
     }),
     inventory: useQuery({
       queryKey: [...queryKeys.reports, "inventory", range],
       queryFn: () => api.getInventorySummary(range),
+      placeholderData: keepPreviousData,
+      staleTime: 30_000,
+      enabled: loadStock,
     }),
     waste: useQuery({
       queryKey: [...queryKeys.reports, "waste", range],
       queryFn: () => api.getWasteAnalysis(range),
+      placeholderData: keepPreviousData,
+      staleTime: 30_000,
+      enabled: loadStock,
     }),
     expenses: useQuery({
       queryKey: [...queryKeys.expenses, range],
       queryFn: () => api.getOperatingExpenses(range),
+      placeholderData: keepPreviousData,
+      staleTime: 30_000,
+      enabled: loadExpenses,
     }),
     createExpense: useMutation({
       mutationFn: (x: ExpenseInput) => api.createOperatingExpense(x),
@@ -635,7 +718,7 @@ export function useReports(range: ReportDateRange) {
         };
 
         for (const [key, data] of previousExpenses) {
-          if (!data) continue;
+          if (!Array.isArray(data)) continue;
           const keyRange = key[1] as ReportDateRange | undefined;
           if (!dateInRange(input.business_date, keyRange)) continue;
           client.setQueryData<OperatingExpense[]>(key, [optimisticExpense, ...data]);
@@ -669,7 +752,7 @@ export function useReports(range: ReportDateRange) {
         for (const [key, data] of client.getQueriesData<OperatingExpense[]>({
           queryKey: queryKeys.expenses,
         })) {
-          if (!data) continue;
+          if (!Array.isArray(data)) continue;
           const keyRange = key[1] as ReportDateRange | undefined;
           if (!dateInRange(created.business_date, keyRange)) continue;
           client.setQueryData<OperatingExpense[]>(key, [
@@ -678,6 +761,39 @@ export function useReports(range: ReportDateRange) {
               (item) => item.id !== created.id && item.id !== context?.optimisticId,
             ),
           ]);
+        }
+        refresh(queryKeys.reports, queryKeys.expenses, queryKeys.audits);
+      },
+    }),
+    updateExpense: useMutation({
+      mutationFn: ({ id, input }: { id: number; input: ExpenseInput }) =>
+        api.updateOperatingExpense(id, input),
+      onSuccess: (updated) => {
+        for (const [key, data] of client.getQueriesData<
+          OperatingExpense[] | PaginatedResponse<OperatingExpense>
+        >({
+          queryKey: queryKeys.expenses,
+        })) {
+          if (Array.isArray(data)) {
+            const keyRange = key[1] as ReportDateRange | undefined;
+            const filtered = data.filter((item) => item.id !== updated.id);
+            client.setQueryData<OperatingExpense[]>(
+              key,
+              dateInRange(updated.business_date, keyRange)
+                ? [updated, ...filtered]
+                : filtered,
+            );
+          } else if (data && Array.isArray(data.items)) {
+            const keyRange = key[2] as ReportDateRange | undefined;
+            const inCurrentRange = dateInRange(updated.business_date, keyRange);
+            const nextItems = inCurrentRange
+              ? data.items.map((item) => (item.id === updated.id ? updated : item))
+              : data.items.filter((item) => item.id !== updated.id);
+            client.setQueryData<PaginatedResponse<OperatingExpense>>(key, {
+              ...data,
+              items: nextItems,
+            });
+          }
         }
         refresh(queryKeys.reports, queryKeys.expenses, queryKeys.audits);
       },
@@ -790,10 +906,12 @@ export function useBills(filters: BillFilters, enabled = true) {
             (filters.paymentMethod === "ALL" ||
               b.payment?.payment_method === filters.paymentMethod),
         )
-        .sort((a, b) =>
-          (b.paid_at ?? b.cancelled_at ?? b.created_at).localeCompare(
-            a.paid_at ?? a.cancelled_at ?? a.created_at,
-          ),
+        .sort(
+          (a, b) =>
+            compareTimestampDesc(
+              a.paid_at ?? a.cancelled_at ?? a.created_at,
+              b.paid_at ?? b.cancelled_at ?? b.created_at,
+            ) || b.id - a.id,
         );
     },
   });
@@ -807,6 +925,8 @@ function matchesSyncedBill(
   const candidateClientId = candidate.clientBillId ?? candidate.client_bill_id;
   if (candidateClientId && candidateClientId === clientBillId) return true;
   if (syncedBill.bill_number && candidate.bill_number === syncedBill.bill_number)
+    return true;
+  if (syncedBill.checkout_key && candidate.checkout_key === syncedBill.checkout_key)
     return true;
   return candidate.id === syncedBill.id;
 }
@@ -851,10 +971,12 @@ export function reconcileSyncedBillInCache(
     const filters = key[2] as BillFilters | undefined;
     const deduplicated = data.filter((b) => !matchesSyncedBill(b, normalized, clientBillId));
     const next = matchesHistoryFilters(normalized, filters)
-      ? [normalized, ...deduplicated].sort((a, b) =>
-          (b.paid_at ?? b.cancelled_at ?? b.created_at).localeCompare(
-            a.paid_at ?? a.cancelled_at ?? a.created_at,
-          ),
+      ? [normalized, ...deduplicated].sort(
+          (a, b) =>
+            compareTimestampDesc(
+              a.paid_at ?? a.cancelled_at ?? a.created_at,
+              b.paid_at ?? b.cancelled_at ?? b.created_at,
+            ) || b.id - a.id,
         )
       : deduplicated;
     client.setQueryData(key, next);
@@ -863,7 +985,7 @@ export function reconcileSyncedBillInCache(
   for (const [key, data] of client.getQueriesData<BillDetail[]>({
     queryKey: [...queryKeys.bills, "report"],
   })) {
-    if (!data) continue;
+    if (!Array.isArray(data)) continue;
     const range = key[2] as ReportDateRange | undefined;
     const inRange =
       !range ||
@@ -873,7 +995,102 @@ export function reconcileSyncedBillInCache(
     client.setQueryData(key, inRange ? [normalized, ...deduplicated] : deduplicated);
   }
 
+  for (const [key, data] of client.getQueriesData<BillDetail[]>({
+    queryKey: [...queryKeys.bills, "daily-sales"],
+  })) {
+    if (!Array.isArray(data)) continue;
+    const queryBusinessDate = key[2] as string | undefined;
+    const matchesDate = !queryBusinessDate || normalized.business_date === queryBusinessDate;
+    const deduplicated = data.filter((b) => !matchesSyncedBill(b, normalized, clientBillId));
+    client.setQueryData(key, matchesDate ? [normalized, ...deduplicated] : deduplicated);
+  }
+
   void client.invalidateQueries({ queryKey: queryKeys.bills });
   void client.invalidateQueries({ queryKey: queryKeys.reports });
   void client.invalidateQueries({ queryKey: queryKeys.audits });
+}
+
+export function usePaginatedInventoryItems(params: InventoryPageParams, enabled = true) {
+  return useQuery({
+    queryKey: [...queryKeys.inventory, "paged", params],
+    queryFn: () => api.getInventoryItemsPage(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function usePaginatedPurchases(params: PurchasePageParams, enabled = true) {
+  return useQuery({
+    queryKey: [...queryKeys.purchases, "paged", params],
+    queryFn: () => api.getPurchasesPage(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function usePaginatedDailyEntries(params: DailyEntryPageParams, enabled = true) {
+  return useQuery({
+    queryKey: [...queryKeys.daily, "paged", params],
+    queryFn: () => api.getDailyEntriesPage(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function usePaginatedStockMovements(params: StockMovementPageParams, enabled = true) {
+  return useQuery({
+    queryKey: [...queryKeys.movements, "paged", params],
+    queryFn: () => api.getStockMovementsPage(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function usePaginatedCategories(params: CategoryPageParams, enabled = true) {
+  return useQuery({
+    queryKey: [...queryKeys.categories, "paged", params],
+    queryFn: () => api.getCategoriesPage(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function usePaginatedMenuItems(params: MenuItemPageParams, enabled = true) {
+  return useQuery({
+    queryKey: [...queryKeys.menu, "paged", params],
+    queryFn: () => api.getMenuItemsPage(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function usePaginatedAuditLogs(params: AuditLogPageParams, enabled = true) {
+  return useQuery({
+    queryKey: [...queryKeys.audits, "paged", params],
+    queryFn: () => api.getAuditLogsPage(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function usePaginatedOperatingExpenses(
+  range: ReportDateRange,
+  pagination: PaginationParams,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [...queryKeys.expenses, "paged", range, pagination],
+    queryFn: () => api.getOperatingExpensesPage(range, pagination),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function usePaginatedBills(params: BillPageParams, enabled = true) {
+  return useQuery({
+    queryKey: [...queryKeys.bills, "paged", params],
+    queryFn: () => api.listBillsPage(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
 }

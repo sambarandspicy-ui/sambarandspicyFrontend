@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   BarChart3,
@@ -20,6 +20,9 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TablePagination,
+  usePagination,
+  useServerPaginationState,
 } from "@/components/ui/table";
 import { DietaryBadge } from "@/components/shared/dietary-badge";
 import { PageHeader } from "@/components/shared/page-header";
@@ -31,7 +34,12 @@ import { DeleteBillDialog } from "@/components/billing/DeleteBillDialog";
 import { Toast } from "@/components/ui/toast";
 import { useAuth } from "@/providers/auth-provider";
 import { api } from "@/services/api";
-import { queryKeys, useCancelPaidBill, useDeleteBill } from "@/hooks/queries";
+import {
+  queryKeys,
+  useCancelPaidBill,
+  useDeleteBill,
+  usePaginatedBills,
+} from "@/hooks/queries";
 import { formatINR, getBusinessDateIST, resolvePeriodRange } from "@/lib/format";
 import type { BillDetail, ReportPeriod } from "@/types/domain";
 import { buildBillingReport } from "./billingReportData";
@@ -60,15 +68,43 @@ export function BillingReportsWorkspace() {
   const cancelPaidBill = useCancelPaidBill();
   const deleteBill = useDeleteBill();
   const range = resolvePeriodRange(period, anchor);
+  const {
+    page: billsPage,
+    setPage: setBillsPage,
+    pageSize: billsPageSize,
+    setPageSize: setBillsPageSize,
+    resetPage: resetBillsPage,
+  } = useServerPaginationState(12);
   const bills = useQuery({
     queryKey: [...queryKeys.bills, "report", range],
     queryFn: () => api.listBills(range),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+  const pagedPaidBills = usePaginatedBills({
+    from: range.from,
+    to: range.to,
+    status: "PAID",
+    page: billsPage,
+    size: billsPageSize,
   });
   const menu = useQuery({
     queryKey: queryKeys.menu,
     queryFn: () => api.getMenuItems(),
+    staleTime: 60_000,
   });
   const data = bills.data ? buildBillingReport(bills.data) : null;
+  const sellers = data?.sellers ?? [];
+  const paidBills = pagedPaidBills.data?.items ?? data?.paid ?? [];
+  const sellersPagination = usePagination(sellers, 12);
+  const billsPagination = usePagination(paidBills, billsPageSize, pagedPaidBills.data ? {
+    page: billsPage,
+    pageSize: billsPageSize,
+    totalItems: pagedPaidBills.data.totalItems,
+    totalPages: pagedPaidBills.data.totalPages,
+    onPageChange: setBillsPage,
+    onPageSizeChange: setBillsPageSize,
+  } : undefined);
 
   async function exportExcel() {
     if (!data || exporting) return;
@@ -108,7 +144,10 @@ export function BillingReportsWorkspace() {
               className="shrink-0 whitespace-nowrap"
               variant={period === p.id ? "default" : "outline"}
               aria-pressed={period === p.id}
-              onClick={() => setPeriod(p.id)}
+              onClick={() => {
+                setPeriod(p.id);
+                resetBillsPage();
+              }}
             >
               {p.label}
             </Button>
@@ -123,7 +162,10 @@ export function BillingReportsWorkspace() {
                 type="date"
                 value={anchor}
                 onChange={(event) => {
-                  if (event.target.value) setAnchor(event.target.value);
+                  if (event.target.value) {
+                    setAnchor(event.target.value);
+                    resetBillsPage();
+                  }
                 }}
               />
             </label>
@@ -186,7 +228,7 @@ export function BillingReportsWorkspace() {
 
           <BillingSalesCharts data={data} period={period} />
 
-          <Card className="overflow-hidden">
+          <Card className="overflow-hidden" onWheel={sellersPagination.containerProps.onWheel}>
             <div className="border-b border-border p-4 sm:p-5">
               <h2 className="font-bold">Top selling items</h2>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -205,7 +247,7 @@ export function BillingReportsWorkspace() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {data.sellers.map((item) => {
+                    {sellersPagination.paginatedItems.map((item) => {
                       const share =
                         data.itemRevenue > 0
                           ? (item.revenue / data.itemRevenue) * 100
@@ -258,6 +300,19 @@ export function BillingReportsWorkspace() {
                 No dishes sold in this period.
               </p>
             )}
+            {data.sellers.length > 0 && (
+              <TablePagination
+                currentPage={sellersPagination.currentPage}
+                pageSize={sellersPagination.pageSize}
+                totalItems={sellersPagination.totalItems}
+                totalPages={sellersPagination.totalPages}
+                startIndex={sellersPagination.startIndex}
+                endIndex={sellersPagination.endIndex}
+                onPageChange={sellersPagination.setCurrentPage}
+                onPageSizeChange={sellersPagination.setPageSize}
+                itemLabel="dishes"
+              />
+            )}
             {menu.data && data.sellers.length > 0 && (
               <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
                 Dietary symbols reflect the current menu classification.
@@ -275,7 +330,7 @@ export function BillingReportsWorkspace() {
             )}
           </Card>
 
-          <Card className="overflow-hidden">
+          <Card className="overflow-hidden" onWheel={billsPagination.containerProps.onWheel}>
             <div className="border-b border-border p-4 sm:p-5">
               <h2 className="font-bold">Paid bills</h2>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -284,7 +339,7 @@ export function BillingReportsWorkspace() {
             </div>
             {data.paid.length ? (
               <div className="divide-y divide-border">
-                {data.paid.map((bill) => (
+                {billsPagination.paginatedItems.map((bill) => (
                   <div
                     key={bill.id}
                     className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
@@ -296,7 +351,10 @@ export function BillingReportsWorkspace() {
                       <p className="mt-1 text-xs text-muted-foreground">
                         {displayDate(bill.business_date)} ·{" "}
                         {bill.payment?.payment_method ?? "Payment unspecified"} ·{" "}
-                        {bill.item_count} items
+                        {bill.item_count} items ·{" "}
+                        <span className="font-medium text-foreground/80">
+                          {bill.cashier_name || (bill.paid_by ? `User #${bill.paid_by}` : (bill.created_by ? `User #${bill.created_by}` : "System"))}
+                        </span>
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -338,6 +396,20 @@ export function BillingReportsWorkspace() {
               <p className="p-8 text-center text-sm text-muted-foreground">
                 No paid bills for this period.
               </p>
+            )}
+            {billsPagination.totalItems > 0 && (
+              <TablePagination
+                currentPage={billsPagination.currentPage}
+                pageSize={billsPagination.pageSize}
+                totalItems={billsPagination.totalItems}
+                totalPages={billsPagination.totalPages}
+                startIndex={billsPagination.startIndex}
+                endIndex={billsPagination.endIndex}
+                onPageChange={billsPagination.setCurrentPage}
+                onPageSizeChange={billsPagination.setPageSize}
+                isFetching={pagedPaidBills.isFetching}
+                itemLabel="bills"
+              />
             )}
           </Card>
         </>

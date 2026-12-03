@@ -43,6 +43,7 @@ type Action =
   | { type: "clear" }
   | { type: "payment"; method: PaymentMethod }
   | { type: "roundOff"; enabled: boolean }
+  | { type: "note"; note: string }
   | { type: "resume"; bill: BillDetail; menu: MenuItem[]; key: string };
 export function cartReducer(state: CartState, action: Action): CartState {
   switch (action.type) {
@@ -117,6 +118,8 @@ export function cartReducer(state: CartState, action: Action): CartState {
       return { ...state, paymentMethod: action.method };
     case "roundOff":
       return { ...state, roundOff: action.enabled };
+    case "note":
+      return { ...state, note: action.note };
     case "resume":
       return {
         items: action.bill.items.map((x) => ({
@@ -186,6 +189,9 @@ export function useBillingCart(canEdit: boolean) {
     },
     setRoundOff: (enabled: boolean) => {
       if (canEdit) dispatch({ type: "roundOff", enabled });
+    },
+    setNote: (note: string) => {
+      if (canEdit) dispatch({ type: "note", note });
     },
     resume: (bill: BillDetail, menu: MenuItem[]) => {
       if (canEdit)

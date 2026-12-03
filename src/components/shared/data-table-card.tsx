@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 export function DataTableCard({
   title,
@@ -9,6 +10,8 @@ export function DataTableCard({
   filters,
   children,
   empty,
+  onWheel,
+  className,
 }: {
   title: string;
   description?: string;
@@ -17,9 +20,11 @@ export function DataTableCard({
   filters?: ReactNode;
   children: ReactNode;
   empty?: ReactNode;
+  onWheel?: (e: React.WheelEvent) => void;
+  className?: string;
 }) {
   return (
-    <Card className="overflow-hidden">
+    <Card className={cn("overflow-hidden", className)} onWheel={onWheel}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
         <div>
           <h2 className="font-semibold text-foreground">

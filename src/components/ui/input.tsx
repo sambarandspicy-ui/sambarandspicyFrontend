@@ -63,6 +63,13 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     );
     const invalid = Boolean(error || props["aria-invalid"]);
 
+    const handleWheel = (e: React.WheelEvent<HTMLInputElement>) => {
+      if (resolvedType === "number") {
+        (e.target as HTMLElement)?.blur();
+      }
+      props.onWheel?.(e);
+    };
+
     if (isCheckOrRadio) {
       return (
         <input
@@ -75,6 +82,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             className,
           )}
           {...props}
+          onWheel={handleWheel}
         />
       );
     }
@@ -95,6 +103,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             className,
           )}
           {...props}
+          onWheel={handleWheel}
         />
       );
     }
@@ -137,6 +146,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             className,
           )}
           {...props}
+          onWheel={handleWheel}
         />
         {showClear && (
           <button

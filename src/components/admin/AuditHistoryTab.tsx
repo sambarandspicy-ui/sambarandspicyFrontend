@@ -10,6 +10,9 @@ import {
   TableRow,
   TableHead,
   TableCell,
+  TablePagination,
+  usePagination,
+  useServerPaginationState,
 } from "@/components/ui/table";
 
 import { useState } from "react";
@@ -28,21 +31,32 @@ import { Badge } from "@/components/ui/badge";
 import { FormField } from "@/components/shared/form-field";
 import { IconActionButton } from "@/components/ui/tooltip";
 import type { AuditLog, User } from "@/types/domain";
+import { usePaginatedAuditLogs } from "@/hooks/queries";
 import { getBusinessDateIST } from "@/lib/format";
 import { dateTime } from "@/components/inventory/shared";
 import { redactAuditValue } from "@/lib/audit";
 export function AuditHistoryTab({
-  logs,
+  logs = [],
   users,
 }: {
-  logs: AuditLog[];
+  logs?: AuditLog[];
   users: User[];
 }) {
   const [entity, setEntity] = useState("ALL");
   const [search, setSearch] = useState("");
   const [date, setDate] = useState("");
   const [inspect, setInspect] = useState<AuditLog | null>(null);
-  const rows = logs
+  const { page, setPage, pageSize, setPageSize, resetPage } = useServerPaginationState(12);
+
+  const pagedQuery = usePaginatedAuditLogs({
+    page,
+    size: pageSize,
+    entity,
+    search: search.trim() || undefined,
+    date: date || undefined,
+  });
+
+  const localFiltered = logs
     .filter((x) => {
       const actor = users.find((u) => u.id === x.actor_user_id);
       return (
@@ -54,15 +68,28 @@ export function AuditHistoryTab({
       );
     })
     .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+
+  const rows = pagedQuery.data?.items ?? localFiltered;
+  const pagination = usePagination(rows, pageSize, pagedQuery.data ? {
+    page,
+    pageSize,
+    totalItems: pagedQuery.data.totalItems,
+    totalPages: pagedQuery.data.totalPages,
+    onPageChange: setPage,
+    onPageSizeChange: setPageSize,
+  } : undefined);
   return (
-    <Card className="overflow-hidden rounded-2xl border border-border bg-card text-card-foreground">
+    <Card
+      className="overflow-hidden rounded-2xl border border-border bg-card text-card-foreground"
+      onWheel={pagination.containerProps.onWheel}
+    >
       <div className="flex items-start justify-between gap-3 border-b border-border p-5">
         <div className="flex items-start gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary dark:text-[#ebc96f]">
             <History size={18} aria-hidden="true" />
           </span>
           <div>
-            <h2 className="font-bold">Audit history ({rows.length})</h2>
+            <h2 className="font-bold">Audit history ({pagination.totalItems})</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Read-only record of administrative activity.
             </p>
@@ -74,7 +101,10 @@ export function AuditHistoryTab({
           <NativeSelect
             id="audit-filter-entity"
             value={entity}
-            onChange={(e) => setEntity(e.target.value)}
+            onChange={(e) => {
+              setEntity(e.target.value);
+              resetPage();
+            }}
           >
             {[
               "ALL",
@@ -98,9 +128,15 @@ export function AuditHistoryTab({
             placeholder="Action, entity ID, or actor"
             leadingIcon={<Search size={16} />}
             clearable
-            onClear={() => setSearch("")}
+            onClear={() => {
+              setSearch("");
+              resetPage();
+            }}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              resetPage();
+            }}
           />
         </FormField>
         <FormField label="Business date (IST)" htmlFor="audit-filter-date" className="min-w-0">
@@ -108,12 +144,15 @@ export function AuditHistoryTab({
             id="audit-filter-date"
             type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => {
+              setDate(e.target.value);
+              resetPage();
+            }}
           />
         </FormField>
       </div>
       <div className="space-y-3 p-4 md:hidden">
-        {rows.map((x) => {
+        {pagination.paginatedItems.map((x) => {
           const actor = users.find((u) => u.id === x.actor_user_id);
           return (
             <article key={x.id} className="rounded-xl border border-border bg-card p-3.5 shadow-xs">
@@ -151,7 +190,7 @@ export function AuditHistoryTab({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((x) => {
+            {pagination.paginatedItems.map((x) => {
               const actor = users.find((u) => u.id === x.actor_user_id);
               return (
                 <TableRow key={x.id}>
@@ -183,6 +222,18 @@ export function AuditHistoryTab({
           </p>
         )}
       </div>
+      <TablePagination
+        currentPage={pagination.currentPage}
+        totalPages={pagination.totalPages}
+        totalItems={pagination.totalItems}
+        pageSize={pagination.pageSize}
+        startIndex={pagination.startIndex}
+        endIndex={pagination.endIndex}
+        onPageChange={pagination.setCurrentPage}
+        onPageSizeChange={pagination.setPageSize}
+        isFetching={pagedQuery.isFetching}
+        itemLabel="audit logs"
+      />
       <Dialog
         open={!!inspect}
         onOpenChange={(v) => {

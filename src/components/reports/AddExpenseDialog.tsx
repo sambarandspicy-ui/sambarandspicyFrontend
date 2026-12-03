@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -18,18 +18,15 @@ import {
 } from "@/components/ui/dialog";
 import { getBusinessDateIST } from "@/lib/format";
 import type { ExpenseInput } from "@/services/api/types";
+import {
+  EXPENSE_CATEGORIES,
+  formatExpenseCategory,
+  type OperatingExpense,
+} from "@/types/domain";
 
 const schema = z.object({
   business_date: z.string().min(1, "Select a date"),
-  expense_category: z.enum([
-    "RENT",
-    "WAGES",
-    "ELECTRICITY",
-    "GAS",
-    "PACKAGING",
-    "MAINTENANCE",
-    "OTHER",
-  ]),
+  expense_category: z.string().trim().min(1, "Select a category").max(60),
   description: z.string().trim().min(1, "Enter a description").max(255),
   amount: z.number().finite().positive("Enter an amount greater than zero"),
 });
@@ -37,28 +34,53 @@ const schema = z.object({
 type Values = z.infer<typeof schema>;
 
 export function AddExpenseDialog({
+  expense,
   onClose,
   onSave,
   pending,
 }: {
+  expense?: OperatingExpense | null;
   onClose: () => void;
   onSave: (v: ExpenseInput) => Promise<void>;
   pending: boolean;
 }) {
+  const isEditing = Boolean(expense);
   const [error, setError] = useState("");
+  const categoryOptions = useMemo(() => {
+    const base: string[] = [...EXPENSE_CATEGORIES];
+    if (
+      expense?.expense_category &&
+      !base.includes(expense.expense_category)
+    ) {
+      base.push(expense.expense_category);
+    }
+    return base;
+  }, [expense]);
+
   const {
     register,
+    reset,
     handleSubmit,
     formState: { errors },
   } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
-      business_date: getBusinessDateIST(),
-      expense_category: "RENT",
-      description: "",
-      amount: 0,
+      business_date: expense?.business_date ?? getBusinessDateIST(),
+      expense_category: expense?.expense_category ?? "RENT",
+      description: expense?.description ?? "",
+      amount: expense?.amount ?? 0,
     },
   });
+
+  useEffect(() => {
+    reset({
+      business_date: expense?.business_date ?? getBusinessDateIST(),
+      expense_category: expense?.expense_category ?? "RENT",
+      description: expense?.description ?? "",
+      amount: expense?.amount ?? 0,
+    });
+    setError("");
+  }, [expense, reset]);
 
   async function save(v: Values) {
     try {
@@ -79,9 +101,13 @@ export function AddExpenseDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle className="text-lg font-bold">Add operating expense</DialogTitle>
+          <DialogTitle className="text-lg font-bold">
+            {isEditing ? "Edit operating expense" : "Add operating expense"}
+          </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            Record an expense for its business date.
+            {isEditing
+              ? "Update expense details or move it to another business date."
+              : "Record an expense for its business date."}
           </DialogDescription>
         </DialogHeader>
 
@@ -90,10 +116,11 @@ export function AddExpenseDialog({
           onSubmit={(e) => void handleSubmit(save)(e)}
         >
           <DialogBody className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
               <FormField
                 label="Business date"
                 htmlFor="expense-date"
+                className="min-w-0"
                 error={errors.business_date?.message}
               >
                 <Input
@@ -104,18 +131,17 @@ export function AddExpenseDialog({
                 />
               </FormField>
 
-              <FormField label="Category" htmlFor="expense-category">
+              <FormField
+                label="Category"
+                htmlFor="expense-category"
+                className="min-w-0"
+                error={errors.expense_category?.message}
+              >
                 <NativeSelect id="expense-category" {...register("expense_category")}>
-                  {[
-                    "RENT",
-                    "WAGES",
-                    "ELECTRICITY",
-                    "GAS",
-                    "PACKAGING",
-                    "MAINTENANCE",
-                    "OTHER",
-                  ].map((x) => (
-                    <option key={x}>{x}</option>
+                  {categoryOptions.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {formatExpenseCategory(cat)}
+                    </option>
                   ))}
                 </NativeSelect>
               </FormField>
@@ -165,7 +191,7 @@ export function AddExpenseDialog({
               Cancel
             </Button>
             <Button variant="default" type="submit" loading={pending}>
-              {pending ? "Saving..." : "Save expense"}
+              {pending ? "Saving..." : isEditing ? "Save changes" : "Save expense"}
             </Button>
           </DialogFooter>
         </form>

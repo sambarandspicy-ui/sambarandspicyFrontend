@@ -164,3 +164,6 @@ export function TableCaption({
     />
   );
 }
+
+export { TablePagination, usePagination, useServerPaginationState } from "@/components/shared/table-pagination";
+export type { PaginationState, ServerPaginationMeta, TablePaginationProps } from "@/components/shared/table-pagination";

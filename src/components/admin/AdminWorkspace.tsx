@@ -95,7 +95,7 @@ export function AdminWorkspace() {
       : "profile";
   const settings = useStoreSettings();
   const catalog = useCatalog();
-  const controls = useAdmin(admin, admin && tab === "audit");
+  const controls = useAdmin(admin, false);
   const [categoryDialog, setCategoryDialog] = useState<{
     item: Category | null;
   } | null>(null);

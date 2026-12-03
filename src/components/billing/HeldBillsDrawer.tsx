@@ -14,7 +14,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Clock3 } from "lucide-react";
 import { QueryError } from "@/components/shared/QueryState";
 import type { BillDetail } from "@/types/domain";
-import { formatINR } from "@/lib/format";
+import { compareTimestampDesc, formatDateTimeIST, formatINR } from "@/lib/format";
 import { CancelBillDialog } from "./CancelBillDialog";
 
 export function HeldBillsDrawer({
@@ -86,8 +86,9 @@ export function HeldBillsDrawer({
               [...bills]
                 .sort(
                   (a, b) =>
-                    (b.held_at ?? b.created_at).localeCompare(
+                    compareTimestampDesc(
                       a.held_at ?? a.created_at,
+                      b.held_at ?? b.created_at,
                     ) || b.id - a.id,
                 )
                 .map((b) => (
@@ -99,12 +100,10 @@ export function HeldBillsDrawer({
                             {b.hold_label || `Held Order #${b.id}`}
                           </h3>
                           <p>
-                            {new Intl.DateTimeFormat("en-IN", {
-                              timeZone: "Asia/Kolkata",
-                              dateStyle: "medium",
-                              timeStyle: "short",
-                            }).format(new Date(b.held_at ?? b.created_at))}{" "}
-                            IST
+                            {formatDateTimeIST(b.held_at ?? b.created_at)} &middot;{" "}
+                            <span className="font-medium text-foreground/80">
+                              {b.cashier_name || (b.created_by ? `User #${b.created_by}` : "System")}
+                            </span>
                           </p>
                         </div>
                         <strong className="shrink-0 tabular-nums text-primary dark:text-[#ebc96f]">

@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { MockPosApiClient, resetDemoData } from "../src/services/mock/mockPosApiClient";
-import { computeFinancialSummary, getStockStatus } from "../src/lib/calculations";
-import { formatDecimal, formatINR, resolvePeriodRange } from "../src/lib/format";
+import {
+  calculateLineTotalFromUnitCost,
+  calculateStockAddition,
+  calculateUnitCostFromTotal,
+  computeFinancialSummary,
+  getStockStatus,
+} from "../src/lib/calculations";
+import { compareTimestampDesc, formatDateTimeIST, formatDecimal, formatINR, resolvePeriodRange } from "../src/lib/format";
+import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS, formatExpenseCategory } from "../src/types/domain";
 const data = new Map<string,string>();
 const storage = { getItem:(k:string)=>data.get(k)??null, setItem:(k:string,v:string)=>{data.set(k,String(v));}, removeItem:(k:string)=>{data.delete(k);} };
 Object.assign(globalThis,{window:{},localStorage:storage});
@@ -9,7 +16,24 @@ async function main(){resetDemoData();const api=new MockPosApiClient();await api
 const saved=JSON.parse(storage.getItem("sambar-spicy-demo-v1")!);delete saved.menu[0].dietary_type;const savedBillCount=saved.bills.length;storage.setItem("sambar-spicy-demo-v1",JSON.stringify(saved));assert.equal((await api.getMenuItems())[0].dietary_type,"UNSPECIFIED");assert.equal(JSON.parse(storage.getItem("sambar-spicy-demo-v1")!).bills.length,savedBillCount);await api.updateMenuItem(1,{dietary_type:"VEG"});await assert.rejects(()=>api.updateMenuItem(1,{dietary_type:"INVALID" as never}));
 assert.equal(formatDecimal(1),"1.00");assert.equal(formatDecimal(1.005),"1.01");assert.equal(formatDecimal(1234.567),"1,234.57");assert.equal(formatINR(100,{compact:true}),"₹100.00");assert.equal(formatINR(1.005),"₹1.01");
 assert.equal(getStockStatus(2,5,2),"CRITICAL");assert.equal(getStockStatus(5,5,2),"LOW");assert.deepEqual(resolvePeriodRange("WEEKLY","2026-01-01"),{from:"2025-12-29",to:"2026-01-04"});
+assert.equal(calculateUnitCostFromTotal(500, 5), 100);
+assert.equal(calculateLineTotalFromUnitCost(100, 5), 500);
+const preview = calculateStockAddition(10, 40, 5, 55);
+assert.equal(preview.resultingQty, 15);
+assert.equal(preview.updatedAvgCost, 45);
 const inputs={sales_revenue:1000,stock_used_cost:100,waste_cost:20,stock_adjustment_loss:10,operating_expense:70,purchase_cash_outflow:500};assert.equal(computeFinancialSummary(inputs).estimated_operating_profit,800);assert.equal(computeFinancialSummary({...inputs,sales_revenue:0}).estimated_operating_margin_percent,null);
+assert.ok(EXPENSE_CATEGORIES.includes("VEGETABLES"));
+assert.ok(EXPENSE_CATEGORIES.includes("TRAVEL_EXPENSES"));
+assert.ok(EXPENSE_CATEGORIES.includes("GROCERY"));
+assert.equal(formatExpenseCategory("VEGETABLES"), "Vegetables");
+assert.equal(formatExpenseCategory("TRAVEL_EXPENSES"), "Travel Expenses");
+assert.equal(formatExpenseCategory("GROCERY"), "Grocery");
+assert.equal(formatExpenseCategory("RENT"), "Rent");
+assert.equal(formatExpenseCategory("UNKNOWN_EXPENSE"), "Unknown Expense");
+assert.equal(formatDateTimeIST("2026-12-03T14:50:00Z"), "3 Dec 2026, 8:20 pm IST");
+assert.equal(formatDateTimeIST("2026-12-03T20:20:00"), "3 Dec 2026, 8:20 pm IST");
+assert.equal(formatDateTimeIST("2026-12-03T20:20:00", { includeZone: false }), "3 Dec 2026, 8:20 pm");
+assert.ok(compareTimestampDesc("2026-12-03T20:20:00", "2026-12-03T15:10:00Z") > 0);
 const stock=(await api.getInventoryItems()).find(x=>x.name==="Sambar powder")!;const movements=(await api.getStockMovements()).length;await assert.rejects(()=>api.createDailyEntry({business_date:"2026-11-20",inventory_item_id:stock.id,used_qty:99,wasted_qty:0}));assert.equal((await api.getStockMovements()).length,movements);assert.equal((await api.getInventoryItems()).find(x=>x.id===stock.id)?.current_qty,stock.current_qty);
 await api.createPurchase({business_date:"2026-11-20",lines:[{inventory_item_id:stock.id,quantity:5,unit_cost:100}]});assert.equal((await api.getInventoryItems()).find(x=>x.id===stock.id)?.current_qty,7);assert.equal((await api.getNotifications()).find(x=>x.inventory_item_id===stock.id&&x.status==="OPEN"),undefined);
 const item=(await api.getMenuItems())[0];const input={checkout_key:"test-key",items:[{menu_item_id:item.id,quantity:2}],payment_method:"UPI" as const,tendered_amount:item.selling_price*2};const paid=await api.checkoutBill(input);const again=await api.checkoutBill(input);assert.equal(paid.id,again.id);await api.updateMenuItem(item.id,{name:"Changed",selling_price:999});assert.equal((await api.getBillById(paid.id)).items[0].item_name_snapshot,item.name);assert.equal((await api.getBillById(paid.id)).items[0].unit_price,item.selling_price);

@@ -16,9 +16,21 @@ export function ScrollIndicators() {
         timers.delete(target);
       }, 1000));
     };
+    const onWheel = (event: WheelEvent) => {
+      const active = document.activeElement;
+      if (active instanceof HTMLInputElement && active.type === "number") {
+        active.blur();
+      }
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.type === "number") {
+        target.blur();
+      }
+    };
     document.addEventListener("scroll", onScroll, true);
+    document.addEventListener("wheel", onWheel, { passive: true });
     return () => {
       document.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("wheel", onWheel);
       timers.forEach((timer, target) => {
         window.clearTimeout(timer);
         target.classList.remove("is-scrolling");

@@ -298,8 +298,11 @@ export class BillingSyncManager {
 
         try {
           const syncedBill = await this.client.checkoutBill(syncingRecord.payload);
-          await removeSyncedBill(syncingRecord.clientBillId);
+          // Reconcile query caches before removing the local outbox entry so UI
+          // totals like Today's sales do not briefly revert to the pre-sync total
+          // while background refetches hit the backend.
           this.emitBillSynced(syncedBill, syncingRecord.clientBillId);
+          await removeSyncedBill(syncingRecord.clientBillId);
         } catch (error) {
           const classification = classifySyncError(error);
           if (classification.kind === "AUTH") {

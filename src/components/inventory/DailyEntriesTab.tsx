@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { Pencil } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   Table,
@@ -8,22 +10,42 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TablePagination,
+  usePagination,
+  useServerPaginationState,
 } from "@/components/ui/table";
-import type { InventoryItem, StockDailyEntry } from "@/types/domain";
-import { DateFilters, ItemSelect, dateTime, inDates, qty } from "./shared";
+import type { InventoryItem, StockDailyEntry, User } from "@/types/domain";
+import { usePaginatedDailyEntries } from "@/hooks/queries";
+import { formatActorLabel } from "@/lib/format";
+import { DateFilters, ItemSelect, StockQtyDisplay, dateTime, inDates } from "./shared";
 
 export function DailyEntriesTab({
-  entries,
+  entries = [],
   items,
+  users = [],
+  admin = false,
+  onEdit,
 }: {
-  entries: StockDailyEntry[];
+  entries?: StockDailyEntry[];
   items: InventoryItem[];
+  users?: User[];
+  admin?: boolean;
+  onEdit?: (entry: StockDailyEntry) => void;
 }) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [item, setItem] = useState("");
+  const { page, setPage, pageSize, setPageSize, resetPage } = useServerPaginationState(12);
 
-  const rows = entries
+  const pagedQuery = usePaginatedDailyEntries({
+    page,
+    size: pageSize,
+    from: from || undefined,
+    to: to || undefined,
+    itemId: item ? Number(item) : undefined,
+  });
+
+  const localFiltered = entries
     .filter(
       (x) =>
         inDates(x.business_date, from, to) &&
@@ -31,26 +53,50 @@ export function DailyEntriesTab({
     )
     .sort((a, b) => b.posted_at.localeCompare(a.posted_at));
 
+  const rows = pagedQuery.data?.items ?? localFiltered;
+  const pagination = usePagination(rows, pageSize, pagedQuery.data ? {
+    page,
+    pageSize,
+    totalItems: pagedQuery.data.totalItems,
+    totalPages: pagedQuery.data.totalPages,
+    onPageChange: setPage,
+    onPageSizeChange: setPageSize,
+  } : undefined);
+
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-hidden" onWheel={pagination.containerProps.onWheel}>
       <div className="border-b border-border p-4 sm:p-5 [&_h2]:text-base [&_h2]:font-bold [&_p]:mt-1 [&_p]:text-sm [&_p]:text-muted-foreground">
         <h2>Daily use &amp; waste</h2>
         <p>Recorded kitchen use and wastage.</p>
       </div>
-      <div className="grid gap-3 border-b border-border p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3 [&_label]:block [&_label]:text-sm [&_label]:font-semibold [&_select]:mt-2">
-        <DateFilters from={from} to={to} onFrom={setFrom} onTo={setTo} />
+      <div className="grid grid-cols-1 items-start gap-3 border-b border-border p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3">
+        <DateFilters
+          from={from}
+          to={to}
+          onFrom={(v) => {
+            setFrom(v);
+            resetPage();
+          }}
+          onTo={(v) => {
+            setTo(v);
+            resetPage();
+          }}
+        />
         <ItemSelect
           items={items}
           label="Ingredient"
           value={item}
-          onChange={setItem}
+          onChange={(v) => {
+            setItem(v);
+            resetPage();
+          }}
           all
         />
       </div>
 
       {/* Mobile card view */}
       <div className="space-y-3 p-4 md:hidden">
-        {rows.map((x) => {
+        {pagination.paginatedItems.map((x) => {
           const itemObj = items.find((i) => i.id === x.inventory_item_id);
           return (
             <div
@@ -69,19 +115,41 @@ export function DailyEntriesTab({
                 <div>
                   <span className="block text-muted-foreground">Used</span>
                   <strong className="text-sm">
-                    {qty(x.used_qty)} {itemObj?.unit ?? ""}
+                    <StockQtyDisplay
+                      value={x.used_qty}
+                      unit={itemObj?.unit}
+                      unitQuantity={itemObj?.unit_quantity}
+                    />
                   </strong>
                 </div>
                 <div>
                   <span className="block text-muted-foreground">Wasted</span>
                   <strong className="text-sm text-destructive">
-                    {qty(x.wasted_qty)} {itemObj?.unit ?? ""}
+                    <StockQtyDisplay
+                      value={x.wasted_qty}
+                      unit={itemObj?.unit}
+                      unitQuantity={itemObj?.unit_quantity}
+                    />
                   </strong>
                 </div>
               </div>
-              <div className="flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
-                <span>User #{x.created_by}</span>
-                <span>{dateTime(x.posted_at)}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <div>
+                  <span>{formatActorLabel(x.created_by_name, x.created_by, users)}</span>
+                  <span className="ml-2">{dateTime(x.posted_at)}</span>
+                </div>
+                {admin && onEdit && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Edit daily entry #${x.id}`}
+                    leftIcon={<Pencil size={13} aria-hidden="true" />}
+                    onClick={() => onEdit(x)}
+                  >
+                    Edit
+                  </Button>
+                )}
               </div>
               {x.notes && <p className="text-xs text-muted-foreground">Note: {x.notes}</p>}
             </div>
@@ -101,23 +169,52 @@ export function DailyEntriesTab({
               <TableHead>Notes</TableHead>
               <TableHead>Recorded by</TableHead>
               <TableHead>Posted at</TableHead>
+              {admin && onEdit && <TableHead>Actions</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((x) => (
-              <TableRow key={x.id}>
-                <TableCell>{x.business_date}</TableCell>
-                <TableCell>
-                  {items.find((i) => i.id === x.inventory_item_id)?.name ??
-                    `Item #${x.inventory_item_id}`}
-                </TableCell>
-                <TableCell>{qty(x.used_qty)}</TableCell>
-                <TableCell>{qty(x.wasted_qty)}</TableCell>
-                <TableCell>{x.notes || "-"}</TableCell>
-                <TableCell>User #{x.created_by}</TableCell>
-                <TableCell>{dateTime(x.posted_at)}</TableCell>
-              </TableRow>
-            ))}
+            {pagination.paginatedItems.map((x) => {
+              const itemObj = items.find((i) => i.id === x.inventory_item_id);
+              return (
+                <TableRow key={x.id}>
+                  <TableCell>{x.business_date}</TableCell>
+                  <TableCell>
+                    {itemObj?.name ?? `Item #${x.inventory_item_id}`}
+                  </TableCell>
+                  <TableCell>
+                    <StockQtyDisplay
+                      value={x.used_qty}
+                      unit={itemObj?.unit}
+                      unitQuantity={itemObj?.unit_quantity}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <StockQtyDisplay
+                      value={x.wasted_qty}
+                      unit={itemObj?.unit}
+                      unitQuantity={itemObj?.unit_quantity}
+                    />
+                  </TableCell>
+                  <TableCell>{x.notes || "-"}</TableCell>
+                  <TableCell>{formatActorLabel(x.created_by_name, x.created_by, users)}</TableCell>
+                  <TableCell>{dateTime(x.posted_at)}</TableCell>
+                  {admin && onEdit && (
+                    <TableCell>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        title="Edit daily entry"
+                        aria-label={`Edit daily entry #${x.id}`}
+                        onClick={() => onEdit(x)}
+                      >
+                        <Pencil size={16} aria-hidden="true" />
+                      </Button>
+                    </TableCell>
+                  )}
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </div>
@@ -127,6 +224,19 @@ export function DailyEntriesTab({
           No daily entries match these filters.
         </p>
       )}
+
+      <TablePagination
+        currentPage={pagination.currentPage}
+        totalPages={pagination.totalPages}
+        totalItems={pagination.totalItems}
+        pageSize={pagination.pageSize}
+        startIndex={pagination.startIndex}
+        endIndex={pagination.endIndex}
+        onPageChange={pagination.setCurrentPage}
+        onPageSizeChange={pagination.setPageSize}
+        isFetching={pagedQuery.isFetching}
+        itemLabel="daily entries"
+      />
     </Card>
   );
 }

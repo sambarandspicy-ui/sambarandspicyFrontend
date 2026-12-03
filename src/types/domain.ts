@@ -20,22 +20,72 @@ export interface StoreSettings { id: 1; store_name: string; address: string; pho
 export interface Category { id: number; name: string; image_path: string | null; sort_order: number; is_active: boolean; created_at: string; updated_at: string }
 export interface MenuItem { id: number; category_id: number; sku: string | null; name: string; description: string | null; dietary_type: DietaryType; selling_price: number; has_half_portion?: boolean; half_selling_price?: number | null; estimated_unit_cost: number | null; half_estimated_unit_cost?: number | null; image_path: string | null; sort_order: number; is_available: boolean; created_at: string; updated_at: string }
 export interface BillCounter { business_date: string; last_sequence: number; updated_at: string }
-export interface Bill { id: number; bill_number: string | null; checkout_key: string | null; client_bill_id?: string | null; clientBillId?: string; syncStatus?: BillSyncStatus; syncError?: string | null; business_date: string; status: BillStatus; hold_label: string | null; item_count: number; subtotal_amount: number; discount_amount: number; round_off_amount?: number; total_amount: number; note: string | null; store_name_snapshot: string | null; store_address_snapshot: string | null; store_phone_snapshot: string | null; created_by: number; paid_by: number | null; cancelled_by: number | null; cancel_reason: string | null; created_at: string; held_at: string | null; paid_at: string | null; cancelled_at: string | null; updated_at: string }
+export interface Bill { id: number; bill_number: string | null; checkout_key: string | null; client_bill_id?: string | null; clientBillId?: string; syncStatus?: BillSyncStatus; syncError?: string | null; business_date: string; status: BillStatus; hold_label: string | null; item_count: number; subtotal_amount: number; discount_amount: number; round_off_amount?: number; total_amount: number; note: string | null; store_name_snapshot: string | null; store_address_snapshot: string | null; store_phone_snapshot: string | null; cashier_name?: string | null; created_by: number; paid_by: number | null; cancelled_by: number | null; cancel_reason: string | null; created_at: string; held_at: string | null; paid_at: string | null; cancelled_at: string | null; updated_at: string }
 export interface BillItem { id: number; bill_id: number; menu_item_id: number; portion?: PortionSize; item_name_snapshot: string; quantity: number; unit_price: number; estimated_unit_cost_snapshot: number | null; line_discount_amount: number; line_total: number; line_net_total: number; created_at: string }
 export interface BillPayment { id: number; bill_id: number; payment_method: PaymentMethod; amount: number; tendered_amount: number; change_amount: number; reference_number: string | null; recorded_by: number; recorded_at: string }
 export interface BillDetail extends Bill { items: BillItem[]; payment: BillPayment | null; cashier_name?: string | null }
-export interface InventoryItem { id: number; name: string; sku: string | null; unit: InventoryUnit; current_qty: number; min_limit_qty: number; critical_limit_qty: number; avg_unit_cost: number; is_active: boolean; created_at: string; updated_at: string }
-export interface StockPurchase { id: number; purchase_reference: string | null; supplier_name: string | null; business_date: string; total_amount: number; notes: string | null; created_by: number; created_at: string }
-export interface StockPurchaseLine { id: number; purchase_id: number; inventory_item_id: number; quantity: number; unit_cost: number; line_total: number }
-export interface StockDailyEntry { id: number; request_key: string | null; business_date: string; inventory_item_id: number; used_qty: number; wasted_qty: number; notes: string | null; created_by: number; posted_at: string }
-export interface StockMovement { id: number; inventory_item_id: number; business_date: string; movement_type: StockMovementType; quantity_delta: number; cost_per_unit_snapshot: number; cost_amount: number; balance_after: number; purchase_line_id: number | null; daily_entry_id: number | null; notes: string | null; recorded_by: number; recorded_at: string }
-export interface OperatingExpense { id: number; business_date: string; expense_category: string; description: string; amount: number; created_by: number; created_at: string }
+export interface InventoryItem { id: number; name: string; sku: string | null; unit: InventoryUnit; current_qty: number; unit_quantity?: number; opening_balance_value?: number | null; min_limit_qty: number; critical_limit_qty: number; avg_unit_cost: number; stock_value?: number; is_active: boolean; created_at: string; updated_at: string }
+export interface InventoryValuationSummary { total_active_items: number; healthy_count: number; low_stock_count: number; critical_count: number; total_stock_value: number }
+export interface StockPurchase { id: number; purchase_reference: string | null; supplier_name: string | null; business_date: string; total_amount: number; notes: string | null; created_by: number; created_by_name?: string | null; created_at: string }
+export interface StockPurchaseLine { id: number; purchase_id: number; inventory_item_id: number; quantity: number; unit_quantity?: number; unit_cost: number; line_total: number }
+export interface StockDailyEntry { id: number; request_key: string | null; business_date: string; inventory_item_id: number; used_qty: number; wasted_qty: number; notes: string | null; created_by: number; created_by_name?: string | null; posted_at: string }
+export interface StockMovement { id: number; inventory_item_id: number; business_date: string; movement_type: StockMovementType; quantity_delta: number; cost_per_unit_snapshot: number; cost_amount: number; balance_after: number; purchase_line_id: number | null; daily_entry_id: number | null; notes: string | null; recorded_by: number; recorded_by_name?: string | null; recorded_at: string }
+export type ExpenseCategory =
+  | "RENT"
+  | "WAGES"
+  | "ELECTRICITY"
+  | "GAS"
+  | "PACKAGING"
+  | "MAINTENANCE"
+  | "VEGETABLES"
+  | "TRAVEL_EXPENSES"
+  | "GROCERY"
+  | "OTHER";
+
+export const EXPENSE_CATEGORIES = [
+  "RENT",
+  "WAGES",
+  "ELECTRICITY",
+  "GAS",
+  "PACKAGING",
+  "MAINTENANCE",
+  "VEGETABLES",
+  "TRAVEL_EXPENSES",
+  "GROCERY",
+  "OTHER",
+] as const;
+
+export const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
+  RENT: "Rent",
+  WAGES: "Wages",
+  ELECTRICITY: "Electricity",
+  GAS: "Gas",
+  PACKAGING: "Packaging",
+  MAINTENANCE: "Maintenance",
+  VEGETABLES: "Vegetables",
+  TRAVEL_EXPENSES: "Travel Expenses",
+  GROCERY: "Grocery",
+  OTHER: "Other",
+};
+
+export function formatExpenseCategory(cat: string | null | undefined): string {
+  if (!cat) return "";
+  const upper = cat.toUpperCase();
+  if (EXPENSE_CATEGORY_LABELS[upper]) return EXPENSE_CATEGORY_LABELS[upper];
+  if (EXPENSE_CATEGORY_LABELS[cat]) return EXPENSE_CATEGORY_LABELS[cat];
+  return cat
+    .split("_")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ");
+}
+
+export interface OperatingExpense { id: number; business_date: string; expense_category: ExpenseCategory | string; description: string; amount: number; created_by: number; created_by_name?: string | null; created_at: string }
 export interface Notification { id: number; inventory_item_id: number; severity: AlertSeverity; status: AlertStatus; message: string; triggered_qty: number; created_at: string; last_notified_at: string; read_by: number | null; read_at: string | null; resolved_at: string | null; open_inventory_item_id: number | null }
 export interface AuditLog { id: number; actor_user_id: number | null; action: string; entity_type: string; entity_id: string | null; old_data: unknown; new_data: unknown; ip_address: string | null; created_at: string }
 export interface ReportDateRange { from: string | null; to: string | null }
 export interface FinancialSummaryReport { sales_revenue: number; stock_used_cost: number; waste_cost: number; stock_adjustment_loss: number; operating_expense: number; contribution_after_stock_cost: number; estimated_operating_profit: number; waste_ratio_percent: number | null; estimated_operating_margin_percent: number | null; purchase_cash_outflow: number }
 export interface SalesTrendPoint extends FinancialSummaryReport { business_date: string }
 export interface MenuItemSalesRow { business_date: string; menu_item_id: number; item_name: string; quantity_sold: number; sales_revenue: number; quantity_missing_cost: number; estimated_item_cost: number | null; estimated_item_profit: number | null }
-export interface InventorySummaryRow { inventory_item_id: number; name: string; unit: InventoryUnit; opening_qty: number; opening_value: number; purchase_qty: number; purchase_value: number; used_qty: number; waste_qty: number; adjustment_qty: number; closing_qty: number; closing_value: number }
-export interface WasteAnalysisRow { inventory_item_id: number; name: string; unit: InventoryUnit; used_qty: number; used_cost: number; waste_qty: number; waste_cost: number; waste_ratio_percent: number | null }
+export interface InventorySummaryRow { inventory_item_id: number; name: string; unit: InventoryUnit; unit_quantity?: number; opening_qty: number; opening_value: number; purchase_qty: number; purchase_value: number; used_qty: number; waste_qty: number; adjustment_qty: number; closing_qty: number; closing_value: number }
+export interface WasteAnalysisRow { inventory_item_id: number; name: string; unit: InventoryUnit; unit_quantity?: number; used_qty: number; used_cost: number; waste_qty: number; waste_cost: number; waste_ratio_percent: number | null }
 export interface SalesLedgerRow { bill: Bill; items: BillItem[]; payment: BillPayment | null; cashier: string }

@@ -29,6 +29,7 @@ const bill = {
   bill_number: "SNS-001", paid_at: "2026-11-22T10:00:00Z", cashier_name: "Cashier",
   items: [{ item_name_snapshot: "Masala Dosa", portion: "HALF", quantity: 2, unit_price: 60, line_net_total: 120 }],
   subtotal_amount: 120, discount_amount: 0, round_off_amount: -0.25, total_amount: 119.75,
+  note: "Extra sambar and spicy chutney",
   payment: { payment_method: "UPI", reference_number: "SECRET123456" },
 } as unknown as BillDetail;
 const url = rawBtReceiptUrl(bill, "Come again", true, {} as HTMLImageElement);
@@ -46,6 +47,7 @@ assert.ok(drawn.includes("Total quantity"));
 assert.ok(drawn.includes("2"));
 assert.ok(separatorCount >= 7);
 assert.ok(drawn.some((text) => text.includes("****3456")));
+assert.ok(drawn.some((text) => text.includes("Note: Extra sambar and spicy chutney")));
 assert.ok(drawn.includes("Qty x Rate"));
 assert.ok(drawn.includes("Amount"));
 assert.ok(drawn.includes("Non-GST counter receipt"));

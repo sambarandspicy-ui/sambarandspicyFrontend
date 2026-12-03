@@ -33,6 +33,7 @@ export default function RootLayout({
             __html: `try{document.documentElement.classList.toggle("dark",localStorage.getItem("sambar-spicy-theme")==="dark")}catch(e){}
 window.__pwaPrompt=null;
 window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__pwaPrompt=e;window.dispatchEvent(new Event("pwa-prompt-available"));});
+document.addEventListener("wheel",function(e){var a=document.activeElement;if(a&&a.tagName==="INPUT"&&a.type==="number"){a.blur();}},{passive:true});
 if("serviceWorker" in navigator){var r=function(){navigator.serviceWorker.register("/sw.js").catch(function(){});};if(document.readyState==="complete"||document.readyState==="interactive"){r();}else{window.addEventListener("load",r);}}`,
           }}
         />

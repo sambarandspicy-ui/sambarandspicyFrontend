@@ -27,7 +27,7 @@ export function FormField({
       <div className="flex items-center gap-1">
         <Label
           htmlFor={htmlFor}
-          className="inline-flex items-center text-sm font-semibold text-foreground"
+          className="inline-flex items-center text-sm font-semibold leading-5 text-foreground"
         >
           {label}
         </Label>

@@ -103,6 +103,11 @@ export function BillingCartPanel({
               {cart.state.holdLabel || `Held Order #${cart.state.resumedBillId}`}
             </span>
           )}
+          {cart.state.note && (
+            <span className="mt-1 block max-w-xs truncate text-xs text-muted-foreground italic">
+              Note: {cart.state.note}
+            </span>
+          )}
           <div className="mt-2">
             <Button
               variant="subtle"

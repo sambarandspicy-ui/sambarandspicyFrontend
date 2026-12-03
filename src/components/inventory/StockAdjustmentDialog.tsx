@@ -21,6 +21,7 @@ import type { InventoryItem } from "@/types/domain";
 import type { AdjustmentInput } from "@/services/api/types";
 import { getBusinessDateIST } from "@/lib/format";
 import { qty } from "./shared";
+import { InventoryItemCombobox } from "./InventoryItemCombobox";
 
 const schema = z.object({
   movement_type: z.enum(["ADJUSTMENT_IN", "ADJUSTMENT_OUT"]),
@@ -36,15 +37,18 @@ type Values = z.infer<typeof schema>;
 
 export function StockAdjustmentDialog({
   item,
+  items,
   onClose,
   onSave,
   pending,
 }: {
   item: InventoryItem;
+  items?: InventoryItem[];
   onClose: () => void;
   onSave: (v: AdjustmentInput) => Promise<void>;
   pending: boolean;
 }) {
+  const [selectedItem, setSelectedItem] = useState<InventoryItem>(item);
   const [error, setError] = useState("");
   const {
     register,
@@ -62,7 +66,7 @@ export function StockAdjustmentDialog({
   });
 
   async function save(v: Values) {
-    if (v.movement_type === "ADJUSTMENT_OUT" && v.quantity > item.current_qty) {
+    if (v.movement_type === "ADJUSTMENT_OUT" && v.quantity > selectedItem.current_qty) {
       fieldError("quantity", { message: "Quantity exceeds on-hand stock." });
       return;
     }
@@ -70,7 +74,7 @@ export function StockAdjustmentDialog({
       setError("");
       await onSave({
         ...v,
-        inventory_item_id: item.id,
+        inventory_item_id: selectedItem.id,
         business_date: getBusinessDateIST(),
       });
       onClose();
@@ -90,7 +94,7 @@ export function StockAdjustmentDialog({
         <DialogHeader>
           <DialogTitle>Stock correction</DialogTitle>
           <DialogDescription>
-            {item.name} - current balance {qty(item.current_qty)} {item.unit}. A
+            {selectedItem.name} - current balance {qty(selectedItem.current_qty)} {selectedItem.unit}. A
             correction adds a new ledger movement.
           </DialogDescription>
         </DialogHeader>
@@ -100,6 +104,21 @@ export function StockAdjustmentDialog({
           onSubmit={(e) => void handleSubmit(save)(e)}
         >
           <DialogBody className="space-y-4">
+            {items && items.length > 1 && (
+              <FormField label="Inventory item" htmlFor="adjust-item-select">
+                <InventoryItemCombobox
+                  id="adjust-item-select"
+                  items={items}
+                  value={String(selectedItem.id)}
+                  onChange={(newId) => {
+                    const found = items.find((x) => String(x.id) === newId);
+                    if (found) setSelectedItem(found);
+                  }}
+                  disabled={pending}
+                />
+              </FormField>
+            )}
+
             <FormField label="Direction" htmlFor="adjust-direction">
               <NativeSelect id="adjust-direction" {...register("movement_type")}>
                 <option value="ADJUSTMENT_IN">
@@ -120,7 +139,7 @@ export function StockAdjustmentDialog({
                 id="adjust-qty"
                 type="number"
                 inputMode="decimal"
-                suffixText={item.unit}
+                suffixText={selectedItem.unit}
                 min="0.001"
                 step="0.001"
                 error={Boolean(errors.quantity)}
@@ -132,11 +151,11 @@ export function StockAdjustmentDialog({
               New balance:{" "}
               <strong className="text-primary dark:text-[#ebc96f]">
                 {qty(
-                  item.current_qty +
+                  selectedItem.current_qty +
                     (direction === "ADJUSTMENT_OUT" ? -1 : 1) *
                       (Number.isFinite(quantity) ? quantity : 0),
                 )}{" "}
-                {item.unit}
+                {selectedItem.unit}
               </strong>
             </p>
 

@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Image from "next/image";
-import { ArrowRight, Lock, User as UserIcon } from "lucide-react";
+import { ArrowRight, Clock, Lock, ShieldAlert, User as UserIcon } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +18,8 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/shared/form-field";
-import { dataMode } from "@/services/api";
+import { api, dataMode } from "@/services/api";
+import type { LoginTakeoverPending } from "@/services/api/types";
 import { ApiError } from "@/types/api";
 import { WorkspaceLoading } from "@/components/shared/WorkspaceLoading";
 import { ResetDemoDialog } from "@/components/shared/ResetDemoDialog";
@@ -33,13 +34,20 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
+type WaitingTakeover = LoginTakeoverPending & {
+  deadlineMs: number;
+  secondsLeft: number;
+};
+
 export default function Login() {
-  const { user, ready, sessionError, login } = useAuth();
+  const { user, ready, sessionError, initiateLogin, completeTakeoverLogin } = useAuth();
   const router = useRouter();
   const [error, setError] = useState("");
   const [resetOpen, setResetOpen] = useState(false);
   const [banner, setBanner] = useState("");
   const [pending, setPending] = useState<"form" | Role | null>(null);
+  const [waiting, setWaiting] = useState<WaitingTakeover | null>(null);
+  const [aborting, setAborting] = useState(false);
   const {
     register,
     handleSubmit,
@@ -52,18 +60,137 @@ export default function Login() {
   );
   const notice =
     banner ||
-    (reason === "session_expired"
-      ? "Your session has expired. Please sign in again."
-      : reason === "demo_reset"
-        ? "Demo data was reset successfully."
-        : "");
+    (reason === "other_device_login"
+      ? "You were logged out because your account signed in on another device."
+      : reason === "session_expired"
+        ? "Your session has expired. Please sign in again."
+        : reason === "demo_reset"
+          ? "Demo data was reset successfully."
+          : "");
 
   useEffect(() => {
     if (ready && user) router.replace("/billing");
   }, [ready, user, sessionError, router]);
 
+  const waitingChallengeId = waiting?.challenge_id ?? null;
+  const waitingChallengeSecret = waiting?.challenge_secret ?? null;
+
+  useEffect(() => {
+    if (!waitingChallengeId || !waitingChallengeSecret) return;
+    let cancelled = false;
+    let completing = false;
+
+    const poll = async () => {
+      if (cancelled || completing) return;
+      completing = true;
+      try {
+        const res = await api.pollOrCompleteTakeover(
+          waitingChallengeId,
+          waitingChallengeSecret,
+        );
+        if (cancelled) return;
+        if (res.status === "COMPLETED" && res.user) {
+          setWaiting(null);
+          setPending(null);
+          completeTakeoverLogin(res.user);
+          router.replace("/billing");
+          return;
+        }
+        if (res.status === "CANCELLED" || res.status === "ABORTED") {
+          setWaiting(null);
+          setPending(null);
+          setError(
+            res.message || "Sign-in request was cancelled by the active device.",
+          );
+          return;
+        }
+        if (typeof res.remaining_seconds === "number") {
+          const nextLeft = Math.max(0, Math.round(res.remaining_seconds));
+          const parsedExpires = res.expires_at ? Date.parse(res.expires_at) : NaN;
+          const nextDeadline = Number.isFinite(parsedExpires)
+            ? parsedExpires
+            : new Date().getTime() + nextLeft * 1000;
+          setWaiting((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  secondsLeft: Math.min(prev.secondsLeft, nextLeft),
+                  deadlineMs: Math.min(prev.deadlineMs, nextDeadline),
+                }
+              : null,
+          );
+        }
+      } catch (e) {
+        if (!cancelled) {
+          setWaiting(null);
+          setPending(null);
+          setError(
+            e instanceof Error
+              ? e.message
+              : "Could not complete sign-in. Please try again.",
+          );
+        }
+      } finally {
+        completing = false;
+      }
+    };
+
+    const tick = setInterval(() => {
+      let reachedZero = false;
+      setWaiting((prev) => {
+        if (!prev) return null;
+        const left = Math.max(
+          0,
+          Math.ceil((prev.deadlineMs - new Date().getTime()) / 1000),
+        );
+        if (left <= 0) reachedZero = true;
+        return left === prev.secondsLeft ? prev : { ...prev, secondsLeft: left };
+      });
+      if (reachedZero) {
+        void poll();
+      }
+    }, 250);
+
+    const pollTimer = setInterval(() => {
+      void poll();
+    }, 1000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(tick);
+      clearInterval(pollTimer);
+    };
+  }, [waitingChallengeId, waitingChallengeSecret, completeTakeoverLogin, router]);
+
+  function enterTakeoverWait(outcome: LoginTakeoverPending) {
+    const parsedExpires = Date.parse(outcome.expires_at);
+    const deadlineMs = Number.isFinite(parsedExpires)
+      ? parsedExpires
+      : new Date().getTime() + outcome.countdown_seconds * 1000;
+    setWaiting({
+      ...outcome,
+      secondsLeft: outcome.countdown_seconds,
+      deadlineMs,
+    });
+    setPending(null);
+  }
+
+  async function abortWaiting() {
+    if (!waiting || aborting) return;
+    setAborting(true);
+    try {
+      await api.abortTakeover(waiting.challenge_id, waiting.challenge_secret);
+    } catch {
+      // Ignore abort errors and reset local state cleanly.
+    } finally {
+      setAborting(false);
+      setWaiting(null);
+      setPending(null);
+    }
+  }
+
   async function demo(role: Role) {
-    if (pending) return;
+    if (pending || waiting) return;
     setPending(role);
     const username = {
       ADMIN: "admin",
@@ -72,7 +199,11 @@ export default function Login() {
     }[role];
     try {
       setError("");
-      await login(username, "demo");
+      const outcome = await initiateLogin(username, "demo");
+      if (outcome.status === "TAKEOVER_PENDING") {
+        enterTakeoverWait(outcome);
+        return;
+      }
       router.replace("/billing");
     } catch {
       setPending(null);
@@ -83,11 +214,15 @@ export default function Login() {
   }
 
   async function submit(values: Values) {
-    if (pending) return;
+    if (pending || waiting) return;
     setPending("form");
     try {
       setError("");
-      await login(values.username, values.password);
+      const outcome = await initiateLogin(values.username, values.password);
+      if (outcome.status === "TAKEOVER_PENDING") {
+        enterTakeoverWait(outcome);
+        return;
+      }
       router.replace("/billing");
     } catch (error) {
       setPending(null);
@@ -150,6 +285,64 @@ export default function Login() {
                 {notice}
               </Alert>
             )}
+            {waiting ? (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-amber-300/80 bg-amber-50/70 p-4 dark:border-amber-900/60 dark:bg-amber-950/30">
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300">
+                      <ShieldAlert size={18} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-bold text-foreground">
+                        Account already signed in on another device
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        We notified the previous device. If it does not cancel, it
+                        will log out automatically and you will be signed in here.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-4 flex items-center justify-between gap-2 text-xs font-semibold text-foreground">
+                    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                      <Clock size={13} aria-hidden="true" />
+                      Waiting for previous device
+                    </span>
+                    <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 font-bold tabular-nums text-amber-950 dark:bg-amber-900 dark:text-amber-100">
+                      {waiting.secondsLeft}s
+                    </span>
+                  </div>
+                  <div
+                    className="mt-2 h-2 w-full overflow-hidden rounded-full bg-amber-200/70 dark:bg-amber-950"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={Math.max(1, waiting.countdown_seconds)}
+                    aria-valuenow={waiting.secondsLeft}
+                  >
+                    <div
+                      className="h-full rounded-full bg-primary transition-all duration-300"
+                      style={{
+                        width: `${Math.round(
+                          (waiting.secondsLeft /
+                            Math.max(1, waiting.countdown_seconds)) *
+                            100,
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="w-full"
+                  loading={aborting}
+                  onClick={() => void abortWaiting()}
+                >
+                  {aborting ? "Cancelling..." : "Cancel sign-in"}
+                </Button>
+              </div>
+            ) : (
+            <>
             <form
               onSubmit={handleSubmit(submit)}
               noValidate
@@ -270,6 +463,8 @@ export default function Login() {
                   Reset Demo Data
                 </Button>
               </div>
+            )}
+            </>
             )}
           </CardContent>
         </Card>

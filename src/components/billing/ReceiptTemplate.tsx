@@ -1,5 +1,5 @@
 import type { BillDetail } from "@/types/domain";
-import { formatINR } from "@/lib/format";
+import { formatDateTimeIST, formatINR } from "@/lib/format";
 function ReceiptRule() {
   return <svg className="receipt-rule" viewBox="0 0 100 3" preserveAspectRatio="none" aria-hidden="true"><path d="M0 1.5H100" stroke="#000" strokeWidth="3" /></svg>;
 }
@@ -41,24 +41,11 @@ export function ReceiptTemplate({
       <div className="receipt-meta">
         <p>Bill No: {bill.bill_number}</p>
         <p>
-          Date: {bill.paid_at
-            ? new Intl.DateTimeFormat("en-IN", {
-                timeZone: "Asia/Kolkata",
-                dateStyle: "medium",
-                timeStyle: "short",
-              }).format(
-                new Date(
-                  /(?:Z|[+-]\d{2}:\d{2})$/i.test(bill.paid_at)
-                    ? bill.paid_at
-                    : `${bill.paid_at}Z`,
-                ),
-              )
-            : ""}{" "}
-          IST
+          Date: {bill.paid_at ? formatDateTimeIST(bill.paid_at) : ""}
         </p>
         <p>
           Cashier:{" "}
-          {bill.cashier_name ?? `User #${bill.paid_by ?? bill.created_by}`}
+          {bill.cashier_name || (bill.paid_by ? `User #${bill.paid_by}` : (bill.created_by ? `User #${bill.created_by}` : "System"))}
         </p>
       </div>
       <ReceiptRule />
@@ -118,6 +105,11 @@ export function ReceiptTemplate({
             <> | Ref: {maskReference(payment.reference_number)}</>
           ) : null}</div>
           {payment.payment_method === "CASH" && <div>Change: {formatINR(payment.change_amount)}</div>}
+        </div>
+      )}
+      {bill.note && bill.note.trim() && (
+        <div className="receipt-note">
+          <p>Note: {bill.note.trim()}</p>
         </div>
       )}
       <ReceiptRule />

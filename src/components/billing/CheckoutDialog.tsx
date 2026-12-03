@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/shared/form-field";
@@ -99,6 +99,13 @@ export function CheckoutDialog({
   const method = useWatch({ control, name: "method" });
   const tendered = useWatch({ control, name: "tendered" });
 
+  useEffect(() => {
+    if (open) {
+      setValue("note", cart.state.note);
+      setValue("tendered", cart.totals.total);
+    }
+  }, [open, cart.state.note, cart.totals.total, setValue]);
+
   const stale = cart.state.items.some((x) => {
     const current = menu.find((m) => m.id === x.menuItemId);
     return (
@@ -164,6 +171,8 @@ export function CheckoutDialog({
       setError("Checkout key is missing. Please rebuild the cart.");
       return;
     }
+    const trimmedNote = values.note.trim() || null;
+    cart.setNote(trimmedNote ?? "");
     const input: CheckoutInput = {
       checkout_key: cart.state.checkoutKey,
       bill_id: cart.state.resumedBillId ?? undefined,
@@ -181,7 +190,7 @@ export function CheckoutDialog({
         values.method === "CASH" ? values.tendered : cart.totals.total,
       reference_number:
         values.method === "CASH" ? null : values.reference.trim() || null,
-      note: values.note.trim() || null,
+      note: trimmedNote,
     };
     attempt.current = { input, print: printReceipt };
     await run(input, printReceipt);
@@ -423,7 +432,14 @@ export function CheckoutDialog({
               )}
 
               <FormField label="Bill note (Optional)" htmlFor="checkout-note">
-                <Input id="checkout-note" maxLength={255} {...register("note")} />
+                <Input
+                  id="checkout-note"
+                  maxLength={255}
+                  placeholder="Special instructions or customer reference"
+                  {...register("note", {
+                    onChange: (e) => cart.setNote(e.target.value),
+                  })}
+                />
               </FormField>
             </fieldset>
 

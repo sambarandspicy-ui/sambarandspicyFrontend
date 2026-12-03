@@ -394,13 +394,18 @@ input.no-spinner {
   line-height: 1.25 !important;
   font-weight: 700 !important;
 }
-.receipt-payment {
+.receipt-payment,
+.receipt-note {
   margin: 0;
   padding: 1px 0;
   font-size: 9.5px;
   font-weight: 700;
   line-height: 1.25;
   overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.receipt-note p {
+  margin: 0;
 }
 .receipt-paper footer {
   margin-top: 2px;

@@ -23,7 +23,7 @@ import {
   type BillFilters,
 } from "@/hooks/queries";
 import { useBillingSync } from "@/hooks/useBillingSync";
-import { getBusinessDateIST, formatINR } from "@/lib/format";
+import { compareTimestampDesc, formatDateTimeIST, getBusinessDateIST, formatINR } from "@/lib/format";
 import type { BillDetail } from "@/types/domain";
 import { CancelBillDialog } from "./CancelBillDialog";
 import { DeleteBillDialog } from "./DeleteBillDialog";
@@ -101,10 +101,12 @@ export function PastBillsDrawer({
         return lb.status === "PAID" || lb.status === "CANCELLED";
       });
 
-    return [...unsyncedMatches, ...serverBills].sort((a, b) =>
-      (b.paid_at ?? b.cancelled_at ?? b.created_at).localeCompare(
-        a.paid_at ?? a.cancelled_at ?? a.created_at,
-      ),
+    return [...unsyncedMatches, ...serverBills].sort(
+      (a, b) =>
+        compareTimestampDesc(
+          a.paid_at ?? a.cancelled_at ?? a.created_at,
+          b.paid_at ?? b.cancelled_at ?? b.created_at,
+        ) || b.id - a.id,
     );
   }, [bills.data, queuedBills, filters]);
 
@@ -221,16 +223,9 @@ export function PastBillsDrawer({
                               {b.bill_number ?? `Cancelled hold #${b.id}`}
                             </strong>
                             <p>
-                              {new Intl.DateTimeFormat("en-IN", {
-                                timeZone: "Asia/Kolkata",
-                                dateStyle: "medium",
-                                timeStyle: "short",
-                              }).format(
-                                new Date(
-                                  b.paid_at ?? b.cancelled_at ?? b.created_at,
-                                ),
-                              )}{" "}
-                              IST
+                              {formatDateTimeIST(
+                                b.paid_at ?? b.cancelled_at ?? b.created_at,
+                              )}
                             </p>
                           </div>
                           <strong className="shrink-0 tabular-nums text-primary dark:text-[#ebc96f]">
@@ -238,9 +233,14 @@ export function PastBillsDrawer({
                           </strong>
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {b.cashier_name ?? `User #${b.paid_by ?? b.created_by}`}{" "}
+                          {b.cashier_name || (b.paid_by ? `User #${b.paid_by}` : (b.created_by ? `User #${b.created_by}` : "System"))}{" "}
                           &middot; {b.item_count} items
                         </p>
+                        {b.note && b.note.trim() && (
+                          <p className="mt-1 text-xs text-muted-foreground break-words italic">
+                            Note: {b.note.trim()}
+                          </p>
+                        )}
                         {b.syncStatus === "FAILED" && b.syncError && (
                           <p className="mt-1 text-xs text-destructive" role="alert">
                             {b.syncError}

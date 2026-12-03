@@ -1,17 +1,54 @@
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/select";
-import type { InventoryItem } from "@/types/domain";
-import { getStockStatus } from "@/lib/calculations";
-import { formatDecimal, formatINR } from "@/lib/format";
+import { useId } from "react";
+import type { InventoryItem, InventoryUnit } from "@/types/domain";
+import {
+  formatStockSubUnitDetail,
+  getDailyUnitConfig,
+  getStockStatus,
+} from "@/lib/calculations";
+import { formatDateTimeIST, formatDecimal, formatINR } from "@/lib/format";
+import { FormField } from "@/components/shared/form-field";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { InventoryItemCombobox } from "./InventoryItemCombobox";
 export const unitCost = formatINR;
 export const qty = formatDecimal;
-export const dateTime = (s: string) =>
-  new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata",
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(s)) + " IST";
+
+export function StockQtyDisplay({
+  value,
+  unit,
+  unitQuantity,
+  signed = false,
+}: {
+  value: number;
+  unit?: InventoryUnit | string;
+  unitQuantity?: number | null;
+  signed?: boolean;
+}) {
+  const unitLabel = unit
+    ? getDailyUnitConfig({ unit: unit as InventoryUnit, unit_quantity: unitQuantity ?? 1 })
+        .baseUnitLabel
+    : "";
+  const detail = unit
+    ? formatStockSubUnitDetail(value, unit, unitQuantity)
+    : null;
+  const prefix = signed && value > 0 ? "+" : "";
+  return (
+    <>
+      <span>
+        {prefix}
+        {qty(value)}
+        {unitLabel ? ` ${unitLabel}` : ""}
+      </span>
+      {detail && (
+        <span className="block text-xs font-normal text-muted-foreground whitespace-nowrap">
+          ({detail})
+        </span>
+      )}
+    </>
+  );
+}
+export const dateTime = (s: string) => formatDateTimeIST(s);
 export function StockBadge({ item }: { item: InventoryItem }) {
   const status = getStockStatus(
     item.current_qty,
@@ -50,17 +87,20 @@ export function ItemSelect({
   all?: boolean;
 }) {
   return (
-    <label>
-      {label}
-      <NativeSelect value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{all ? "All ingredients" : "Select an item"}</option>
-        {items.map((i) => (
-          <option key={i.id} value={i.id}>
-            {i.name} ({i.unit}) - On hand: {qty(i.current_qty)}
-          </option>
-        ))}
-      </NativeSelect>
-    </label>
+    <div className="min-w-0 space-y-1.5">
+      <span className="block text-sm font-semibold leading-5 text-foreground">
+        {label}
+      </span>
+      <InventoryItemCombobox
+        items={items}
+        value={value}
+        onChange={onChange}
+        allowAll={all}
+        allLabel="All ingredients"
+        placeholder={all ? "All ingredients" : "Select an item"}
+        aria-label={label}
+      />
+    </div>
   );
 }
 export function DateFilters({
@@ -74,20 +114,26 @@ export function DateFilters({
   onFrom: (v: string) => void;
   onTo: (v: string) => void;
 }) {
+  const fromId = useId();
+  const toId = useId();
   return (
     <>
-      <label>
-        From
+      <FormField label="From" htmlFor={fromId} className="min-w-0">
         <Input
+          id={fromId}
           type="date"
           value={from}
           onChange={(e) => onFrom(e.target.value)}
         />
-      </label>
-      <label>
-        To
-        <Input type="date" value={to} onChange={(e) => onTo(e.target.value)} />
-      </label>
+      </FormField>
+      <FormField label="To" htmlFor={toId} className="min-w-0">
+        <Input
+          id={toId}
+          type="date"
+          value={to}
+          onChange={(e) => onTo(e.target.value)}
+        />
+      </FormField>
     </>
   );
 }

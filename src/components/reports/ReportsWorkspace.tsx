@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,9 +15,19 @@ import {
 } from "lucide-react";
 import { QueryError, QuerySkeleton } from "@/components/shared/QueryState";
 import { useAuth } from "@/providers/auth-provider";
-import { useBilling, useReports, useStoreSettings } from "@/hooks/queries";
-import { getBusinessDateIST, resolvePeriodRange } from "@/lib/format";
-import type { BillDetail, ReportPeriod } from "@/types/domain";
+import { api } from "@/services/api";
+import {
+  queryKeys,
+  useAdmin,
+  useCancelPaidBill,
+  useDeleteBill,
+  useReports,
+  useStoreSettings,
+} from "@/hooks/queries";
+import { formatActorLabel, getBusinessDateIST, resolvePeriodRange } from "@/lib/format";
+import type { BillDetail, OperatingExpense, ReportPeriod } from "@/types/domain";
+import { CancelBillDialog } from "@/components/billing/CancelBillDialog";
+import { DeleteBillDialog } from "@/components/billing/DeleteBillDialog";
 import { ReceiptDialog } from "@/components/billing/ReceiptDialog";
 import { buildReportData, rangeLabel } from "./reportData";
 import { ReportsKpiStrip } from "./ReportsKpiStrip";
@@ -50,42 +61,54 @@ export function ReportsWorkspace() {
   const [anchor, setAnchor] = useState(() => getBusinessDateIST());
   const [tab, setTab] = useState<Tab>("sellers");
   const [expenseOpen, setExpenseOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<OperatingExpense | null>(null);
   const [receipt, setReceipt] = useState<BillDetail | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<BillDetail | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<BillDetail | null>(null);
   const [exporting, setExporting] = useState<"xlsx" | "pdf" | null>(null);
   const [message, setMessage] = useState("");
+  const cancelPaidBill = useCancelPaidBill();
+  const deleteBill = useDeleteBill();
   const range = resolvePeriodRange(period, anchor);
-  const reports = useReports(range);
+  const queryClient = useQueryClient();
+  const reports = useReports(range, {
+    loadItems: tab === "sellers",
+    loadLedger: tab === "ledger",
+    loadStock: tab === "stock",
+    loadExpenses: false,
+  });
   const settings = useStoreSettings();
-  const billing = useBilling();
-  const queries = [
-    reports.summary,
-    reports.ledger,
-    reports.items,
-    reports.inventory,
-    reports.waste,
-    reports.expenses,
-    settings,
-  ];
-  const loading = queries.some((q) => q.isLoading);
-  const failed = queries.some((q) => q.isError);
+  const adminUsers = useAdmin(user?.role === "ADMIN", false);
+  const knownUsers = adminUsers.users.data ?? (user ? [user] : []);
+  const reprintMutation = useMutation({
+    mutationFn: (id: number) => api.logBillReprint(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.audits });
+    },
+  });
+  const coreQueries = [reports.summary, settings];
+  const loading = coreQueries.some((q) => q.isLoading);
+  const failed = coreQueries.some((q) => q.isError);
+  const tabLoading =
+    (tab === "sellers" && reports.items.isLoading) ||
+    (tab === "ledger" && reports.ledger.isLoading) ||
+    (tab === "stock" && (reports.inventory.isLoading || reports.waste.isLoading));
+  const tabFailed =
+    (tab === "sellers" && reports.items.isError) ||
+    (tab === "ledger" && reports.ledger.isError) ||
+    (tab === "stock" && (reports.inventory.isError || reports.waste.isError));
   const data =
-    reports.summary.data &&
-    reports.ledger.data &&
-    reports.items.data &&
-    reports.inventory.data &&
-    reports.waste.data &&
-    reports.expenses.data &&
-    settings.data
+    reports.summary.data && settings.data
       ? buildReportData({
           period,
           range,
           store: settings.data,
           summary: reports.summary.data,
-          ledger: reports.ledger.data,
-          items: reports.items.data,
-          inventory: reports.inventory.data,
-          waste: reports.waste.data,
-          expenses: reports.expenses.data,
+          ledger: reports.ledger.data ?? [],
+          items: reports.items.data ?? [],
+          inventory: reports.inventory.data ?? [],
+          waste: reports.waste.data ?? [],
+          expenses: reports.expenses.data ?? [],
         })
       : null;
   function shift(direction: number) {
@@ -96,13 +119,60 @@ export function ReportsWorkspace() {
     setAnchor(date.toISOString().slice(0, 10));
   }
   async function runExport(kind: "xlsx" | "pdf") {
-    if (!data || exporting) return;
+    if (!reports.summary.data || !settings.data || exporting) return;
     setExporting(kind);
     setMessage("");
     try {
-      const tools = await import("@/lib/exports/reportExports");
-      if (kind === "xlsx") tools.exportExcel(data);
-      else tools.exportPdf(data);
+      const [ledger, items, inventory, waste, expenses, tools] = await Promise.all([
+        reports.ledger.data
+          ? Promise.resolve(reports.ledger.data)
+          : queryClient.fetchQuery({
+              queryKey: [...queryKeys.reports, "ledger", range],
+              queryFn: () => api.getSalesLedger(range),
+            }),
+        reports.items.data
+          ? Promise.resolve(reports.items.data)
+          : queryClient.fetchQuery({
+              queryKey: [...queryKeys.reports, "items", range],
+              queryFn: () => api.getMenuItemSales(range),
+            }),
+        reports.inventory.data
+          ? Promise.resolve(reports.inventory.data)
+          : queryClient.fetchQuery({
+              queryKey: [...queryKeys.reports, "inventory", range],
+              queryFn: () => api.getInventorySummary(range),
+            }),
+        reports.waste.data
+          ? Promise.resolve(reports.waste.data)
+          : queryClient.fetchQuery({
+              queryKey: [...queryKeys.reports, "waste", range],
+              queryFn: () => api.getWasteAnalysis(range),
+            }),
+        reports.expenses.data
+          ? Promise.resolve(reports.expenses.data)
+          : queryClient.fetchQuery({
+              queryKey: [...queryKeys.expenses, range],
+              queryFn: () => api.getOperatingExpenses(range),
+            }),
+        import("@/lib/exports/reportExports"),
+      ]);
+      const fullData = buildReportData({
+        period,
+        range,
+        store: settings.data,
+        summary: reports.summary.data,
+        ledger,
+        items,
+        inventory,
+        waste,
+        expenses: expenses.map((x) => ({
+          ...x,
+          created_by_name:
+            x.created_by_name ?? formatActorLabel(null, x.created_by, knownUsers),
+        })),
+      });
+      if (kind === "xlsx") tools.exportExcel(fullData);
+      else tools.exportPdf(fullData);
     } catch {
       setMessage("Could not generate the report. Please try again.");
     } finally {
@@ -215,7 +285,7 @@ export function ReportsWorkspace() {
         <QueryError
           onRetry={() => {
             void Promise.all(
-              queries.filter((q) => q.isError).map((q) => q.refetch()),
+              coreQueries.filter((q) => q.isError).map((q) => q.refetch()),
             );
           }}
         />
@@ -252,24 +322,66 @@ export function ReportsWorkspace() {
               </Button>
             ))}
           </nav>
-          {tab === "sellers" ? (
+          {tabLoading ? (
+            <QuerySkeleton />
+          ) : tabFailed ? (
+            <QueryError
+              onRetry={() => {
+                if (tab === "sellers") void reports.items.refetch();
+                else if (tab === "ledger") void reports.ledger.refetch();
+                else if (tab === "stock") {
+                  void Promise.all([reports.inventory.refetch(), reports.waste.refetch()]);
+                }
+              }}
+            />
+          ) : tab === "sellers" ? (
             <TopSellersTable data={data} />
           ) : tab === "ledger" ? (
-            <SalesLedgerTable data={data} onReceipt={setReceipt} />
+            <SalesLedgerTable
+              data={data}
+              onReceipt={setReceipt}
+              onCancel={user.role !== "READ_ONLY" ? setCancelTarget : undefined}
+              onDelete={user.role === "ADMIN" ? setDeleteTarget : undefined}
+            />
           ) : tab === "stock" ? (
             <InventoryWasteTable data={data} />
           ) : (
-            <OperatingExpensesTable data={data} />
+            <OperatingExpensesTable
+              data={data}
+              range={range}
+              users={knownUsers}
+              onEdit={
+                user.role !== "READ_ONLY"
+                  ? (expense) => setEditingExpense(expense)
+                  : undefined
+              }
+            />
           )}
         </>
       )}
-      {user.role !== "READ_ONLY" && expenseOpen && (
+      {user.role !== "READ_ONLY" && (expenseOpen || editingExpense !== null) && (
         <AddExpenseDialog
-          onClose={() => setExpenseOpen(false)}
-          pending={reports.createExpense.isPending}
+          expense={editingExpense}
+          onClose={() => {
+            setExpenseOpen(false);
+            setEditingExpense(null);
+          }}
+          pending={
+            editingExpense
+              ? reports.updateExpense.isPending
+              : reports.createExpense.isPending
+          }
           onSave={async (value) => {
-            await reports.createExpense.mutateAsync(value);
-            setMessage("Operating expense recorded.");
+            if (editingExpense) {
+              await reports.updateExpense.mutateAsync({
+                id: editingExpense.id,
+                input: value,
+              });
+              setMessage("Operating expense updated.");
+            } else {
+              await reports.createExpense.mutateAsync(value);
+              setMessage("Operating expense recorded.");
+            }
           }}
         />
       )}
@@ -281,9 +393,52 @@ export function ReportsWorkspace() {
         }}
         isReprint
         role={user.role}
-        onLogReprint={(id) => billing.reprint.mutateAsync(id)}
+        onLogReprint={(id) => reprintMutation.mutateAsync(id)}
         preview
       />
+      {user.role !== "READ_ONLY" && (
+        <CancelBillDialog
+          key={cancelTarget?.id ?? "reports-cancel-none"}
+          bill={cancelTarget}
+          open={!!cancelTarget}
+          onOpenChange={(open) => {
+            if (!open) setCancelTarget(null);
+          }}
+          title={
+            cancelTarget?.bill_number
+              ? `Cancel bill ${cancelTarget.bill_number}?`
+              : "Cancel paid bill?"
+          }
+          description="This marks the completed bill as cancelled and removes it from sales totals. A reason is required."
+          pending={cancelPaidBill.isPending}
+          onCancel={async (id, reason) => {
+            const cancelled = await cancelPaidBill.mutateAsync({ id, reason });
+            setCancelTarget(null);
+            setMessage(
+              `Bill ${cancelled.bill_number ?? `#${cancelled.id}`} cancelled.`,
+            );
+          }}
+        />
+      )}
+      {user.role === "ADMIN" && (
+        <DeleteBillDialog
+          key={deleteTarget?.id ?? "reports-delete-none"}
+          bill={deleteTarget}
+          open={!!deleteTarget}
+          onOpenChange={(open) => {
+            if (!open) setDeleteTarget(null);
+          }}
+          pending={deleteBill.isPending}
+          onDelete={async (id) => {
+            const deleted = deleteTarget!;
+            await deleteBill.mutateAsync(id);
+            setDeleteTarget(null);
+            setMessage(
+              `Bill ${deleted.bill_number ?? `#${deleted.id}`} deleted.`,
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -6,6 +6,9 @@ import {
   TableRow,
   TableHead,
   TableCell,
+  TablePagination,
+  usePagination,
+  useServerPaginationState,
 } from "@/components/ui/table";
 
 /* eslint-disable @next/next/no-img-element -- Item images may be data URLs. */
@@ -31,6 +34,7 @@ import { FormField } from "@/components/shared/form-field";
 import { StatCard } from "@/components/shared/stat-card";
 import { IconActionButton, Tooltip } from "@/components/ui/tooltip";
 import type { Category, MenuItem } from "@/types/domain";
+import { usePaginatedMenuItems } from "@/hooks/queries";
 import { formatINR, resolveAssetUrl } from "@/lib/format";
 
 export function MenuItemsTab({
@@ -56,8 +60,17 @@ export function MenuItemsTab({
   const [category, setCategory] = useState("");
   const [availability, setAvailability] = useState("ALL");
   const [failedImages, setFailedImages] = useState<Record<number, true>>({});
+  const { page, setPage, pageSize, setPageSize, resetPage } = useServerPaginationState(12);
 
-  const rows = items.filter((item) => {
+  const pagedQuery = usePaginatedMenuItems({
+    page,
+    size: pageSize,
+    categoryId: category ? Number(category) : undefined,
+    search: search.trim() || undefined,
+    status: availability,
+  });
+
+  const localFiltered = items.filter((item) => {
     const matchesSearch = `${item.name} ${item.sku ?? ""}`
       .toLowerCase()
       .includes(search.toLowerCase().trim());
@@ -69,6 +82,16 @@ export function MenuItemsTab({
         : (availability === "AVAILABLE") === item.is_available);
     return matchesSearch && matchesCategory && matchesAvailability;
   });
+
+  const rows = pagedQuery.data?.items ?? localFiltered;
+  const pagination = usePagination(rows, pageSize, pagedQuery.data ? {
+    page,
+    pageSize,
+    totalItems: pagedQuery.data.totalItems,
+    totalPages: pagedQuery.data.totalPages,
+    onPageChange: setPage,
+    onPageSizeChange: setPageSize,
+  } : undefined);
 
   const availableCount = items.filter((i) => i.is_available).length;
   const unavailableCount = items.length - availableCount;
@@ -150,6 +173,7 @@ export function MenuItemsTab({
         title="Menu Manager"
         count={rows.length === items.length ? items.length : rows.length}
         description="Manage dishes, pricing, photos and availability for the counter menu."
+        onWheel={pagination.containerProps.onWheel}
         actions={
           admin && (
             <Button onClick={onAdd} className="min-h-11 sm:min-h-10">
@@ -166,16 +190,25 @@ export function MenuItemsTab({
               leadingIcon={<Search size={16} />}
               clearable
               clearLabel="Clear menu search"
-              onClear={() => setSearch("")}
+              onClear={() => {
+                setSearch("");
+                resetPage();
+              }}
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                resetPage();
+              }}
             />
           </FormField>
           <FormField label="Category" htmlFor="menu-filter-category" className="min-w-0">
             <Select
               id="menu-filter-category"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                resetPage();
+              }}
             >
               <option value="">All categories</option>
               {categories.map((c) => (
@@ -189,7 +222,10 @@ export function MenuItemsTab({
             <Select
               id="menu-filter-availability"
               value={availability}
-              onChange={(e) => setAvailability(e.target.value)}
+              onChange={(e) => {
+                setAvailability(e.target.value);
+                resetPage();
+              }}
             >
               <option value="ALL">All</option>
               <option value="AVAILABLE">Available</option>
@@ -201,7 +237,7 @@ export function MenuItemsTab({
 
         {/* Mobile Card View */}
         <div className="space-y-3 p-4 md:hidden">
-          {rows.map((item) => (
+          {pagination.paginatedItems.map((item) => (
             <article
               key={item.id}
               className="rounded-2xl border border-border bg-card p-3.5 shadow-2xs"
@@ -318,7 +354,7 @@ export function MenuItemsTab({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((item) => (
+                {pagination.paginatedItems.map((item) => (
                   <TableRow key={item.id}>
                     <TableCell>
                       <div className="flex items-center gap-3">
@@ -441,6 +477,19 @@ export function MenuItemsTab({
             </div>
           )}
         </div>
+
+        <TablePagination
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          totalItems={pagination.totalItems}
+          pageSize={pagination.pageSize}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onPageChange={pagination.setCurrentPage}
+          onPageSizeChange={pagination.setPageSize}
+          isFetching={pagedQuery.isFetching}
+          itemLabel="dishes"
+        />
       </DataTableCard>
     </div>
   );

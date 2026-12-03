@@ -63,7 +63,7 @@ export function ReceiptDialog({
     ? settings.data.receipt_footer
     : "Thank you for visiting! Come again.";
   const previewKey = bill
-    ? `${bill.id}:${isReprint}:${footerText ?? ""}`
+    ? `${bill.id}:${isReprint}:${footerText ?? ""}:${bill.note ?? ""}`
     : "";
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import type { BillDetail } from "@/types/domain";
-import { formatINR } from "@/lib/format";
+import { formatDateTimeIST, formatINR } from "@/lib/format";
 import { maskReference } from "@/components/billing/ReceiptTemplate";
 
 // Render text to a monochrome ESC/POS raster so INR and the shop font do not
@@ -90,8 +90,7 @@ function renderReceiptCanvas(
   rule();
   line(`Bill No: ${bill.bill_number ?? ""}`);
   if (bill.paid_at) {
-    const timestamp = /(?:Z|[+-]\d{2}:\d{2})$/i.test(bill.paid_at) ? bill.paid_at : `${bill.paid_at}Z`;
-    line(`Date: ${new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(new Date(timestamp))} IST`);
+    line(`Date: ${formatDateTimeIST(bill.paid_at)}`);
   }
   line(`Cashier: ${bill.cashier_name ?? `User #${bill.paid_by ?? bill.created_by}`}`);
   rule();
@@ -114,6 +113,9 @@ function renderReceiptCanvas(
       line(`Payment: CASH | Tendered: ${formatINR(payment.tendered_amount)}`, { bold: true });
       line(`Change: ${formatINR(payment.change_amount)}`, { bold: true });
     } else line(`Payment: ${payment.payment_method}${payment.reference_number ? ` | Ref: ${maskReference(payment.reference_number)}` : ""}`, { bold: true });
+  }
+  if (bill.note && bill.note.trim()) {
+    line(`Note: ${bill.note.trim()}`, { bold: true });
   }
   rule();
   line("Non-GST counter receipt", { align: "center", bold: true });

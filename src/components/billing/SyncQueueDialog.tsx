@@ -20,7 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useBillingSync } from "@/hooks/useBillingSync";
-import { formatINR } from "@/lib/format";
+import { formatDateTimeIST, formatINR } from "@/lib/format";
 
 function backupFilename(): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -37,12 +37,7 @@ function backupFilename(): string {
 }
 
 function formatBillTimeIST(iso: string): string {
-  const timestamp = /(?:Z|[+-]\d{2}:\d{2})$/i.test(iso) ? iso : `${iso}Z`;
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata",
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(timestamp));
+  return formatDateTimeIST(iso, { includeZone: false });
 }
 
 export function SyncQueueDialog({

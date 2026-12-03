@@ -9,6 +9,9 @@ import {
   TableRow,
   TableHead,
   TableCell,
+  TablePagination,
+  usePagination,
+  useServerPaginationState,
 } from "@/components/ui/table";
 
 /* eslint-disable @next/next/no-img-element -- Demo category images may be data URLs. */
@@ -28,6 +31,7 @@ import { FormField } from "@/components/shared/form-field";
 import type { Category, MenuItem } from "@/types/domain";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { IconActionButton, Tooltip } from "@/components/ui/tooltip";
+import { usePaginatedCategories } from "@/hooks/queries";
 import { resolveAssetUrl } from "@/lib/format";
 
 export function CategoriesTab({
@@ -52,8 +56,16 @@ export function CategoriesTab({
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
   const [failedImages, setFailedImages] = useState<Record<number, true>>({});
+  const { page, setPage, pageSize, setPageSize, resetPage } = useServerPaginationState(12);
 
-  const rows = categories
+  const pagedQuery = usePaginatedCategories({
+    page,
+    size: pageSize,
+    search: search.trim() || undefined,
+    status,
+  });
+
+  const localFiltered = categories
     .filter(
       (x) =>
         x.name.toLowerCase().includes(search.trim().toLowerCase()) &&
@@ -62,6 +74,16 @@ export function CategoriesTab({
     .sort(
       (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
     );
+
+  const rows = pagedQuery.data?.items ?? localFiltered;
+  const pagination = usePagination(rows, pageSize, pagedQuery.data ? {
+    page,
+    pageSize,
+    totalItems: pagedQuery.data.totalItems,
+    totalPages: pagedQuery.data.totalPages,
+    onPageChange: setPage,
+    onPageSizeChange: setPageSize,
+  } : undefined);
 
   function renderCategoryThumb(x: Category, sizeClass: string) {
     if (x.image_path && !failedImages[x.id]) {
@@ -99,6 +121,7 @@ export function CategoriesTab({
       title="Categories"
       count={categories.length}
       description="Organize dishes for the counter and customer QR menu."
+      onWheel={pagination.containerProps.onWheel}
       actions={
         admin && (
           <Button
@@ -119,16 +142,25 @@ export function CategoriesTab({
             leadingIcon={<Search size={16} />}
             clearable
             clearLabel="Clear category search"
-            onClear={() => setSearch("")}
+            onClear={() => {
+              setSearch("");
+              resetPage();
+            }}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              resetPage();
+            }}
           />
         </FormField>
         <FormField label="Status" htmlFor="category-filter-status" className="min-w-0">
           <NativeSelect
             id="category-filter-status"
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              resetPage();
+            }}
           >
             <option value="ALL">All</option>
             <option value="ACTIVE">Active</option>
@@ -139,7 +171,7 @@ export function CategoriesTab({
 
       {/* Mobile Card View */}
       <div className="space-y-3 p-4 md:hidden">
-        {rows.map((x) => {
+        {pagination.paginatedItems.map((x) => {
           const dishCount = items.filter((i) => i.category_id === x.id).length;
           return (
             <article
@@ -226,7 +258,7 @@ export function CategoriesTab({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((x) => (
+              {pagination.paginatedItems.map((x) => (
                 <TableRow key={x.id}>
                   <TableCell>
                     <div className="flex items-center gap-3">
@@ -328,6 +360,19 @@ export function CategoriesTab({
           </div>
         )}
       </div>
+
+      <TablePagination
+        currentPage={pagination.currentPage}
+        totalPages={pagination.totalPages}
+        totalItems={pagination.totalItems}
+        pageSize={pagination.pageSize}
+        startIndex={pagination.startIndex}
+        endIndex={pagination.endIndex}
+        onPageChange={pagination.setCurrentPage}
+        onPageSizeChange={pagination.setPageSize}
+        isFetching={pagedQuery.isFetching}
+        itemLabel="categories"
+      />
     </DataTableCard>
   );
 }
