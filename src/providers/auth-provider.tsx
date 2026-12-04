@@ -111,7 +111,7 @@ export function AuthProvider({
 
   // Poll for incoming login attempts from another device while signed in.
   useEffect(() => {
-    if (!user || isPublicMenuRoute || typeof api.getSessionStatus !== "function") {
+    if (dataMode !== "mock" || !user || isPublicMenuRoute || typeof api.getSessionStatus !== "function") {
       return;
     }
     let active = true;

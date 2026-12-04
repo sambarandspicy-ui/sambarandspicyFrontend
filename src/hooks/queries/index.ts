@@ -893,9 +893,11 @@ export function useBills(filters: BillFilters, enabled = true) {
     queryKey: [...queryKeys.bills, "history", filters],
     enabled,
     queryFn: async () => {
-      const bills = await api.listBills({
+      const bills = await api.listBillHistory({
         from: filters.from || null,
         to: filters.to || null,
+        search: filters.search,
+        paymentMethod: filters.paymentMethod,
       });
       const search = filters.search.trim().toLowerCase();
       return bills
@@ -912,7 +914,7 @@ export function useBills(filters: BillFilters, enabled = true) {
               a.paid_at ?? a.cancelled_at ?? a.created_at,
               b.paid_at ?? b.cancelled_at ?? b.created_at,
             ) || b.id - a.id,
-        );
+        ).slice(0, 20);
     },
   });
 }
@@ -977,7 +979,7 @@ export function reconcileSyncedBillInCache(
               a.paid_at ?? a.cancelled_at ?? a.created_at,
               b.paid_at ?? b.cancelled_at ?? b.created_at,
             ) || b.id - a.id,
-        )
+        ).slice(0, 20)
       : deduplicated;
     client.setQueryData(key, next);
   }

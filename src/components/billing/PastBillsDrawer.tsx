@@ -23,18 +23,15 @@ import {
   type BillFilters,
 } from "@/hooks/queries";
 import { useBillingSync } from "@/hooks/useBillingSync";
-import { compareTimestampDesc, formatDateTimeIST, getBusinessDateIST, formatINR } from "@/lib/format";
+import { compareTimestampDesc, formatDateTimeIST, formatINR } from "@/lib/format";
 import type { BillDetail } from "@/types/domain";
 import { CancelBillDialog } from "./CancelBillDialog";
 import { DeleteBillDialog } from "./DeleteBillDialog";
 
 function initialFilters(): BillFilters {
-  const to = getBusinessDateIST(),
-    date = new Date(`${to}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() - 6);
   return {
-    from: date.toISOString().slice(0, 10),
-    to,
+    from: "",
+    to: "",
     search: "",
     paymentMethod: "ALL",
   };
@@ -107,7 +104,7 @@ export function PastBillsDrawer({
           a.paid_at ?? a.cancelled_at ?? a.created_at,
           b.paid_at ?? b.cancelled_at ?? b.created_at,
         ) || b.id - a.id,
-    );
+    ).slice(0, 20);
   }, [bills.data, queuedBills, filters]);
 
   return (
@@ -117,7 +114,7 @@ export function PastBillsDrawer({
         <SheetHeader>
           <SheetTitle className="text-lg font-bold">Past Bills</SheetTitle>
           <SheetDescription className="text-sm text-muted-foreground">
-            Find paid or cancelled bills by business date.
+            Showing up to 20 recent paid or cancelled bills. Use filters to find older bills.
           </SheetDescription>
         </SheetHeader>
 

@@ -15,6 +15,7 @@ import type {
   CategoryPageParams,
   MenuItemPageParams,
   BillPageParams,
+  BillHistoryParams,
   InventoryPageParams,
   PurchasePageParams,
   DailyEntryPageParams,
@@ -182,6 +183,13 @@ function mapOperatingExpense(exp: any): D.OperatingExpense {
 
 type WireBillDetail = D.BillDetail & { client_bill_id?: string | null };
 
+// Older servers returned UTC bill timestamps without their UTC suffix.
+function normalizeBillTimestamp(value: string | null | undefined) {
+  return value && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(value)
+    ? `${value}Z`
+    : value;
+}
+
 function mapBillDetail(raw: WireBillDetail): D.BillDetail {
   if (!raw || typeof raw !== "object") return raw;
   const clientBillId = raw.clientBillId ?? raw.client_bill_id ?? undefined;
@@ -190,6 +198,11 @@ function mapBillDetail(raw: WireBillDetail): D.BillDetail {
   const note = rawAny.note ?? rawAny.notes ?? raw.note ?? null;
   return {
     ...raw,
+    created_at: normalizeBillTimestamp(raw.created_at) ?? "",
+    held_at: normalizeBillTimestamp(raw.held_at) ?? null,
+    paid_at: normalizeBillTimestamp(raw.paid_at) ?? null,
+    cancelled_at: normalizeBillTimestamp(raw.cancelled_at) ?? null,
+    updated_at: normalizeBillTimestamp(raw.updated_at) ?? "",
     ...(clientBillId !== undefined ? { clientBillId } : {}),
     cashier_name: cashierName || "System",
     note: typeof note === "string" ? note.trim() || null : null,
@@ -735,6 +748,13 @@ export class HttpPosApiClient implements PosApiClient {
     const bills = await this.request<WireBillDetail[]>(`/bills${query(range, pagination)}`);
     return bills.map(mapBillDetail);
   }
+  async listBillHistory(params: BillHistoryParams) {
+    const qs = buildQuery({ from: params.from || undefined, to: params.to || undefined,
+      search: params.search?.trim() || undefined,
+      paymentMethod: params.paymentMethod && params.paymentMethod !== "ALL" ? params.paymentMethod : undefined });
+    const bills = await this.request<WireBillDetail[]>(`/bills/history${qs}`);
+    return bills.map(mapBillDetail);
+  }
   listBillsPage(params?: BillPageParams) {
     const page = params?.page ?? 1;
     const size = params?.size ?? 12;
@@ -966,6 +986,11 @@ export class HttpPosApiClient implements PosApiClient {
       const bill = row.bill
         ? {
           ...row.bill,
+          created_at: normalizeBillTimestamp(row.bill.created_at),
+          held_at: normalizeBillTimestamp(row.bill.held_at),
+          paid_at: normalizeBillTimestamp(row.bill.paid_at),
+          cancelled_at: normalizeBillTimestamp(row.bill.cancelled_at),
+          updated_at: normalizeBillTimestamp(row.bill.updated_at),
           cashier_name:
             row.bill.cashier_name ??
             row.bill.cashierName ??

@@ -421,6 +421,7 @@ async function main() {
 
   const origCheckout = api.checkoutBill.bind(api);
   const origListBills = api.listBills.bind(api);
+  const origHistory = api.listBillHistory.bind(api);
   const origGetStore = api.getStoreSettings.bind(api);
   const origGetCategories = api.getCategories.bind(api);
   const origGetMenu = api.getMenuItems.bind(api);
@@ -437,6 +438,7 @@ async function main() {
   api.getHeldBills = () => mock.getHeldBills();
   api.getBillingCapabilities = () => mock.getBillingCapabilities();
   api.listBills = (r) => mock.listBills(r);
+  api.listBillHistory = (filters) => mock.listBillHistory(filters);
   api.checkoutBill = () => {
     networkCheckoutCalls++;
     return new Promise<BillDetail>(() => {});
@@ -537,6 +539,7 @@ async function main() {
     Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
     api.checkoutBill = origCheckout;
     api.listBills = origListBills;
+    api.listBillHistory = origHistory;
     api.getStoreSettings = origGetStore;
     api.getCategories = origGetCategories;
     api.getMenuItems = origGetMenu;

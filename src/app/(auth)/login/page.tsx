@@ -227,7 +227,9 @@ export default function Login() {
     } catch (error) {
       setPending(null);
       setError(
-        error instanceof ApiError && (error.status === 0 || error.status >= 500)
+        error instanceof ApiError && error.status === 429
+          ? "Too many sign-in attempts. Please wait a minute and try again."
+          : error instanceof ApiError && (error.status === 0 || error.status >= 500)
           ? "Could not reach the server. Check your connection and try again."
           : "Invalid username or password, or account inactive.",
       );
@@ -276,6 +278,7 @@ export default function Login() {
             <CardTitle className="text-xl sm:text-2xl">Welcome back</CardTitle>
             <CardDescription>
               Sign in to access counter billing, inventory, and reports.
+              Signing in here signs out any other device using this account.
             </CardDescription>
           </CardHeader>
 

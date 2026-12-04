@@ -80,7 +80,18 @@ export class MockPosApiClient implements PosApiClient {
     private withDailyEntryActor(db: DemoData, e: D.StockDailyEntry): D.StockDailyEntry { return { ...e, created_by_name: e.created_by_name ?? this.actorName(db, e.created_by) }; }
     private withMovementActor(db: DemoData, m: D.StockMovement): D.StockMovement { return { ...m, recorded_by_name: m.recorded_by_name ?? this.actorName(db, m.recorded_by) }; }
     private withExpenseActor(db: DemoData, e: D.OperatingExpense): D.OperatingExpense { return { ...e, created_by_name: e.created_by_name ?? this.actorName(db, e.created_by) }; }
-    private actor(db: DemoData): D.User { const id = Number(localStorage.getItem(SESSION)); const user = db.users.find(x => x.id === id && x.is_active); return user ?? fail("Please sign in", 401); }
+    private actor(db: DemoData): D.User {
+        const id = Number(localStorage.getItem(SESSION));
+        const user = db.users.find(x => x.id === id && x.is_active);
+        if (!user) return fail("Please sign in", 401);
+        const sid = window.sessionStorage.getItem(MOCK_TAB_SESSION_KEY);
+        const active = readMockMap<MockActiveSession>(MOCK_ACTIVE_SESSIONS)[String(id)];
+        if (!sid || active?.sessionId !== sid) {
+            notifySessionExpired("other_device_login");
+            throw new ApiError("SESSION_TAKEN_OVER", "You were signed out because your account logged in on another device.", 401);
+        }
+        return user;
+    }
     private auth(db: DemoData, area: "billing" | "restricted" | "admin" = "billing", write = false): D.User { const u = this.actor(db); if ((write && u.role === "READ_ONLY") || (area === "admin" && u.role !== "ADMIN")) fail("Access denied", 403); return u; }
     private audit(db: DemoData, actor: D.User, action: string, entity: string, id: number, oldData: unknown = null, newData: unknown = null) { db.audits.push({ id: next(db.audits), actor_user_id: actor.id, action, entity_type: entity, entity_id: String(id), old_data: redactAuditValue(oldData), new_data: redactAuditValue(newData), ip_address: null, created_at: now() }); }
     private detail(db: DemoData, id: number): D.BillDetail { const b = requireValue(db.bills.find(x => x.id === id)); const clientBillId = b.clientBillId ?? b.client_bill_id ?? undefined; return { ...b, note: b.note ?? null, ...(clientBillId !== undefined ? { clientBillId } : {}), items: db.billItems.filter(x => x.bill_id === id), payment: db.payments.find(x => x.bill_id === id) ?? null, cashier_name: b.cashier_name ?? db.users.find(x => x.id === b.paid_by)?.full_name ?? db.users.find(x => x.id === b.created_by)?.full_name ?? "System" }; }
@@ -174,14 +185,14 @@ export class MockPosApiClient implements PosApiClient {
         try { tabSid = window.sessionStorage.getItem(MOCK_TAB_SESSION_KEY) ?? ""; window.sessionStorage.removeItem(MOCK_TAB_SESSION_KEY); } catch { }
         if (id) {
             const sessions = readMockMap<MockActiveSession>(MOCK_ACTIVE_SESSIONS);
-            if (!tabSid || sessions[String(id)]?.sessionId === tabSid) {
+            if (tabSid && sessions[String(id)]?.sessionId === tabSid) {
                 delete sessions[String(id)];
                 writeMockMap(MOCK_ACTIVE_SESSIONS, sessions);
+                localStorage.removeItem(SESSION);
             }
         }
-        localStorage.removeItem(SESSION);
     }
-    async getMe() { const db = this.data(), id = Number(localStorage.getItem(SESSION)); return structuredClone(db.users.find(u => u.id === id && u.is_active) ?? null); }
+    async getMe() { const db = this.data(), id = Number(localStorage.getItem(SESSION)); if (!id) return null; return structuredClone(this.actor(db)); }
     async getCategories(params?: PaginationParams) { const db = this.data(); this.auth(db); return paginateMock(db.categories, params); }
     async getCategoriesPage(params?: CategoryPageParams) {
         const db = this.data(); this.auth(db);
@@ -224,6 +235,9 @@ export class MockPosApiClient implements PosApiClient {
     async getBillingCapabilities() { const db = this.data(); this.auth(db); return { round_off: true }; }
     async getBillById(id: number) { const db = this.data(); this.auth(db); return this.detail(db, id); }
     async listBills(range?: D.ReportDateRange, pagination?: PaginationParams) { const db = this.data(); this.auth(db, "restricted"); const list = db.bills.filter(x => inRange(x.business_date, range)).map(x => this.detail(db, x.id)); return paginateMock(list, pagination); }
+    async listBillHistory(params: import("@/services/api/types").BillHistoryParams) {
+        return (await this.listBillsPage({ ...params, status: "HISTORY", page: 1, size: 20 })).items;
+    }
     async listBillsPage(params?: BillPageParams) {
         const db = this.data(); this.auth(db, "restricted");
         const st = (params?.status ?? "").toUpperCase();

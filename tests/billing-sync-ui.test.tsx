@@ -298,6 +298,7 @@ async function main() {
   const origGetStore = api.getStoreSettings.bind(api);
   const origGetNotifications = api.getNotifications.bind(api);
   const origListBills = api.listBills.bind(api);
+  const origHistory = api.listBillHistory.bind(api);
   const origCheckout = api.checkoutBill.bind(api);
 
   api.getMe = () => mock.getMe();
@@ -305,6 +306,7 @@ async function main() {
   api.getStoreSettings = () => mock.getStoreSettings();
   api.getNotifications = () => mock.getNotifications();
   api.listBills = (r) => mock.listBills(r);
+  api.listBillHistory = (filters) => mock.listBillHistory(filters);
 
   const replacedRoutes: string[] = [];
   const routerValue = {
@@ -469,6 +471,7 @@ async function main() {
     );
 
     // PastBillsDrawer inline Retry on FAILED bill does not open receipt dialog
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-11-26" } });
     const retryBtn = await screen.findByRole("button", { name: "Retry" });
     Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
     let retriedId = "";
@@ -538,6 +541,7 @@ async function main() {
     api.getStoreSettings = origGetStore;
     api.getNotifications = origGetNotifications;
     api.listBills = origListBills;
+    api.listBillHistory = origHistory;
     api.checkoutBill = origCheckout;
   }
 
